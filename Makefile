@@ -6,7 +6,7 @@ run:
 
 .PHONY: build-mac
 build-mac:
-	go build -o boq *.go
+	go build -o boq ./cmd/boqc/*.go
 
 .PHONY: build-linux
 build-linux:
