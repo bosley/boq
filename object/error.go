@@ -10,3 +10,5 @@ func (e *Error) Type() ObjectType { return ErrorObj }
 
 // Inspect returns an error message string
 func (e *Error) Inspect() string { return "Error: " + e.Message }
+
+func (x *Error) AsNativeTruthy() bool { return true }

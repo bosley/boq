@@ -36,3 +36,5 @@ func (f *Function) Inspect() string {
 
 	return out.String()
 }
+
+func (x *Function) AsNativeTruthy() bool { return true }

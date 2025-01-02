@@ -8,3 +8,5 @@ func (n *Null) Type() ObjectType { return NullObj }
 
 // Inspect returns a string representation of Null ("null")
 func (n *Null) Inspect() string { return "null" }
+
+func (i *Null) AsNativeTruthy() bool { return false }

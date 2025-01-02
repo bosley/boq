@@ -6,6 +6,18 @@ Since its golang and I plan on ripping everything up I figured best just start w
 
 - There may be stray monkeys around the code base, this is why
 
+
+Testing:
+
+OBV Go Tests are useful, so are:
+
+```bash
+go run _rt-ts/exec.go --compiler ./boq --suite _rt-ts/suite/rta
+```
+
+Every suiote in the suites will be a dir with `N-name-CODE.boq` where N is the Nth test to run in the suite
+and CODE is the expected result code of the execution of the program
+
 # Previously (old author readme):
 
 Extemded Monkey programming language designed in [_Writing An Interpreter In Go_](https://interpreterbook.com) and [_Writing a Compiler in Go_](https://compilerbook.com) by [Thorsten Ball](https://github.com/mrnugget). I **_highly_** recommend picking up a copy of his books.

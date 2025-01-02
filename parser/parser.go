@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/lexer"
@@ -79,7 +80,7 @@ func New(l *lexer.Lexer) *Parser {
 
 	// Register all of our prefix parse funcs
 	p.registerPrefix(token.Identifier, p.parseIdentifier)
-	p.registerPrefix(token.Integer, p.parseIntegerLiteral)
+	p.registerPrefix(token.Number, p.parseNumericalLiteral)
 	p.registerPrefix(token.Bang, p.parsePrefixExpression)
 	p.registerPrefix(token.Minus, p.parsePrefixExpression)
 	p.registerPrefix(token.True, p.parseBoolean)
@@ -322,18 +323,36 @@ func (p *Parser) parseExpr(precedence int) ast.Expression {
 	return leftExpr
 }
 
-func (p *Parser) parseIntegerLiteral() ast.Expression {
-	lit := &ast.IntegerLiteral{Token: p.currentToken}
+func (p *Parser) parseNumericalLiteral() ast.Expression {
 
+	data := p.currentToken.Literal
+
+	dcnt := strings.Count(data, ".")
+	if dcnt > 1 {
+		msg := fmt.Sprintf("Line %d: Could not parse %q as numerical value; malformed", p.currentToken.Line, p.currentToken.Literal)
+		p.errors = append(p.errors, msg)
+		return nil
+	} else if dcnt > 0 {
+		lit := &ast.RealLiteral{Token: p.currentToken}
+		value, err := strconv.ParseFloat(p.currentToken.Literal, 64)
+		if err != nil {
+			msg := fmt.Sprintf("Line %d: Could not parse %q as real", p.currentToken.Line, p.currentToken.Literal)
+			p.errors = append(p.errors, msg)
+			return nil
+		}
+		lit.Value = value
+		return lit
+	}
+
+	// Standard integer
+	lit := &ast.IntegerLiteral{Token: p.currentToken}
 	value, err := strconv.ParseInt(p.currentToken.Literal, 0, 64)
 	if err != nil {
 		msg := fmt.Sprintf("Line %d: Could not parse %q as integer", p.currentToken.Line, p.currentToken.Literal)
 		p.errors = append(p.errors, msg)
 		return nil
 	}
-
 	lit.Value = value
-
 	return lit
 }
 

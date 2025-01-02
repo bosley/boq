@@ -22,3 +22,5 @@ func (cf *CompiledFunction) Type() ObjectType { return CompiledFunctionObj }
 
 // Inspect returns the string "CompiledFunction[address]" - Address of 0th element in base 16 notation, with leading 0x
 func (cf *CompiledFunction) Inspect() string { return fmt.Sprintf("CompiledFunction[%p]", cf) }
+
+func (x *CompiledFunction) AsNativeTruthy() bool { return true }

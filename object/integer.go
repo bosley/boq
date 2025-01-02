@@ -12,3 +12,5 @@ func (i *Integer) Type() ObjectType { return IntegerObj }
 
 // Inspect returns a string representation of the Integer's Value
 func (i *Integer) Inspect() string { return fmt.Sprintf("%d", i.Value) }
+
+func (i *Integer) AsNativeTruthy() bool { return i.Value > 0 }

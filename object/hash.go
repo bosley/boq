@@ -87,3 +87,5 @@ func (h *Hash) Inspect() string {
 
 	return out.String()
 }
+
+func (x *Hash) AsNativeTruthy() bool { return len(x.Pairs) > 0 }

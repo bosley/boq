@@ -10,3 +10,5 @@ func (rv *ReturnValue) Type() ObjectType { return ReturnValueObj }
 
 // Inspect returns a string representation of the ReturnValue's Value
 func (rv *ReturnValue) Inspect() string { return rv.Value.Inspect() }
+
+func (i *ReturnValue) AsNativeTruthy() bool { return true }

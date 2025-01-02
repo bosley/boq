@@ -2,6 +2,7 @@ package vm
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/bosley/boq/code"
 	"github.com/bosley/boq/compiler"
@@ -341,7 +342,9 @@ func (vm *VM) executeBinaryOperation(op code.Opcode) error {
 
 	switch {
 	case leftType == object.IntegerObj && rightType == object.IntegerObj:
-		return vm.executeBinaryIntegerOperation(op, left, right)
+		return vm.executeBinaryIntegerOperation(op, left.(*object.Integer), right.(*object.Integer))
+	case leftType == object.RealObj && rightType == object.RealObj:
+		return vm.executeBinaryRealOperation(op, left.(*object.Real), right.(*object.Real))
 	case leftType == object.StringObj && rightType == object.StringObj:
 		return vm.executeBinaryStringOperation(op, left, right)
 	}
@@ -349,9 +352,9 @@ func (vm *VM) executeBinaryOperation(op code.Opcode) error {
 	return fmt.Errorf("unsupported types for binary operation: %s %s", leftType, rightType)
 }
 
-func (vm *VM) executeBinaryIntegerOperation(op code.Opcode, left, right object.Object) error {
-	leftValue := left.(*object.Integer).Value
-	rightValue := right.(*object.Integer).Value
+func (vm *VM) executeBinaryIntegerOperation(op code.Opcode, left, right *object.Integer) error {
+	leftValue := left.Value
+	rightValue := right.Value
 
 	var result int64
 
@@ -371,6 +374,29 @@ func (vm *VM) executeBinaryIntegerOperation(op code.Opcode, left, right object.O
 	}
 
 	return vm.push(&object.Integer{Value: result})
+}
+
+func (vm *VM) executeBinaryRealOperation(op code.Opcode, left, right *object.Real) error {
+	leftValue := left.Value
+	rightValue := right.Value
+
+	var result float64
+
+	switch op {
+	case code.OpAdd:
+		result = leftValue + rightValue
+	case code.OpSub:
+		result = leftValue - rightValue
+	case code.OpMul:
+		result = leftValue * rightValue
+	case code.OpDiv:
+		result = leftValue / rightValue
+	case code.OpMod:
+		result = math.Mod(leftValue, rightValue)
+	default:
+		return fmt.Errorf("unknown `real` operator: %d", op)
+	}
+	return vm.push(&object.Real{Value: result})
 }
 
 func (vm *VM) executeBinaryStringOperation(op code.Opcode, left, right object.Object) error {
@@ -415,9 +441,9 @@ func (vm *VM) executeLogicalOperator(op code.Opcode) error {
 	var result bool
 
 	if op == code.OpAnd {
-		result = coerceObjToNativeBool(left) && coerceObjToNativeBool(right)
+		result = left.AsNativeTruthy() && right.AsNativeTruthy()
 	} else if op == code.OpOr {
-		result = coerceObjToNativeBool(left) || coerceObjToNativeBool(right)
+		result = left.AsNativeTruthy() || right.AsNativeTruthy()
 	}
 
 	return vm.push(nativeBoolToBooleanObj(result))
@@ -446,30 +472,6 @@ func nativeBoolToBooleanObj(input bool) *object.Boolean {
 		return True
 	}
 	return False
-}
-
-// Coerce our different object types to booleans for truthy/falsey values
-func coerceObjToNativeBool(o object.Object) bool {
-	if rv, ok := o.(*object.ReturnValue); ok {
-		o = rv.Value
-	}
-
-	switch obj := o.(type) {
-	case *object.Boolean:
-		return obj.Value
-	case *object.String:
-		return obj.Value != ""
-	case *object.Null:
-		return false
-	case *object.Integer:
-		return obj.Value != 0
-	case *object.Array:
-		return len(obj.Elements) > 0
-	case *object.Hash:
-		return len(obj.Pairs) > 0
-	default:
-		return true
-	}
 }
 
 func (vm *VM) executeBangOperator() error {

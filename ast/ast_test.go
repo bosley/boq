@@ -42,11 +42,11 @@ func TestArrayLiteral(t *testing.T) {
 		Token: token.Token{Type: token.LeftBracket, Literal: "["},
 		Elements: []Expression{
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "8"},
+				Token: token.Token{Type: token.Number, Literal: "8"},
 				Value: 8,
 			},
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "13"},
+				Token: token.Token{Type: token.Number, Literal: "13"},
 				Value: 13,
 			},
 		},
@@ -72,7 +72,7 @@ func TestBlockStatement(t *testing.T) {
 					Value: "number",
 				},
 				Value: &IntegerLiteral{
-					Token: token.Token{Type: token.Integer, Literal: "66"},
+					Token: token.Token{Type: token.Number, Literal: "66"},
 					Value: 66,
 				},
 			},
@@ -114,11 +114,11 @@ func TestCallExpression(t *testing.T) {
 		},
 		Arguments: []Expression{
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "1"},
+				Token: token.Token{Type: token.Number, Literal: "1"},
 				Value: 1,
 			},
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "2"},
+				Token: token.Token{Type: token.Number, Literal: "2"},
 				Value: 2,
 			},
 		},
@@ -157,9 +157,9 @@ func TestConstStatement(t *testing.T) {
 
 func TestExpressionStatement(t *testing.T) {
 	es := &ExpressionStatement{
-		Token: token.Token{Type: token.Integer, Literal: "1000"},
+		Token: token.Token{Type: token.Number, Literal: "1000"},
 		Expression: &IntegerLiteral{
-			Token: token.Token{Type: token.Integer, Literal: "1000"},
+			Token: token.Token{Type: token.Number, Literal: "1000"},
 			Value: 1000,
 		},
 	}
@@ -201,7 +201,7 @@ func TestFunctionLiteral(t *testing.T) {
 						Value: "number",
 					},
 					Value: &IntegerLiteral{
-						Token: token.Token{Type: token.Integer, Literal: "66"},
+						Token: token.Token{Type: token.Number, Literal: "66"},
 						Value: 66,
 					},
 				},
@@ -227,14 +227,14 @@ func TestHashLiteral(t *testing.T) {
 				Token: token.Token{Type: token.String, Literal: "num1"},
 				Value: "num1",
 			}: &IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "999"},
+				Token: token.Token{Type: token.Number, Literal: "999"},
 				Value: 999,
 			},
 			&StringLiteral{
 				Token: token.Token{Type: token.String, Literal: "num2"},
 				Value: "num2",
 			}: &IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "11"},
+				Token: token.Token{Type: token.Number, Literal: "11"},
 				Value: 11,
 			},
 		},
@@ -281,7 +281,7 @@ func TestIfExpression(t *testing.T) {
 						Value: "whenTrue",
 					},
 					Value: &Boolean{
-						Token: token.Token{Type: token.Integer, Literal: "true"},
+						Token: token.Token{Type: token.Number, Literal: "true"},
 						Value: true,
 					},
 				},
@@ -297,7 +297,7 @@ func TestIfExpression(t *testing.T) {
 						Value: "whenFalse",
 					},
 					Value: &Boolean{
-						Token: token.Token{Type: token.Integer, Literal: "false"},
+						Token: token.Token{Type: token.Number, Literal: "false"},
 						Value: false,
 					},
 				},
@@ -319,11 +319,11 @@ func TestIndexExpression(t *testing.T) {
 		Token: token.Token{Type: token.LeftBracket, Literal: "["},
 		Elements: []Expression{
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "8"},
+				Token: token.Token{Type: token.Number, Literal: "8"},
 				Value: 8,
 			},
 			&IntegerLiteral{
-				Token: token.Token{Type: token.Integer, Literal: "13"},
+				Token: token.Token{Type: token.Number, Literal: "13"},
 				Value: 13,
 			},
 		},
@@ -333,7 +333,7 @@ func TestIndexExpression(t *testing.T) {
 		Token: token.Token{Type: token.LeftBracket, Literal: "["},
 		Left:  arrLit,
 		Index: &IntegerLiteral{
-			Token: token.Token{Type: token.Integer, Literal: "0"},
+			Token: token.Token{Type: token.Number, Literal: "0"},
 			Value: 0,
 		},
 	}
@@ -351,12 +351,12 @@ func TestInfixExpression(t *testing.T) {
 	ie := &InfixExpression{
 		Token: token.Token{Type: token.Plus, Literal: "+"},
 		Left: &IntegerLiteral{
-			Token: token.Token{Type: token.Integer, Literal: "5"},
+			Token: token.Token{Type: token.Number, Literal: "5"},
 			Value: 5,
 		},
 		Operator: "+",
 		Right: &IntegerLiteral{
-			Token: token.Token{Type: token.Integer, Literal: "10"},
+			Token: token.Token{Type: token.Number, Literal: "10"},
 			Value: 10,
 		},
 	}
@@ -372,7 +372,7 @@ func TestInfixExpression(t *testing.T) {
 
 func TestIntegerLiteral(t *testing.T) {
 	il := &IntegerLiteral{
-		Token: token.Token{Type: token.Integer, Literal: "10"},
+		Token: token.Token{Type: token.Number, Literal: "10"},
 		Value: 10,
 	}
 
@@ -411,7 +411,7 @@ func TestPrefixExpression(t *testing.T) {
 	pe := &PrefixExpression{
 		Token: token.Token{Type: token.Minus, Literal: "-"},
 		Right: &IntegerLiteral{
-			Token: token.Token{Type: token.Integer, Literal: "5"},
+			Token: token.Token{Type: token.Number, Literal: "5"},
 			Value: 5,
 		},
 		Operator: "-",

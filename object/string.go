@@ -10,3 +10,5 @@ func (s *String) Type() ObjectType { return StringObj }
 
 // Inspect returns a string representation of the String's Value
 func (s *String) Inspect() string { return s.Value }
+
+func (i *String) AsNativeTruthy() bool { return i.Value != "" }

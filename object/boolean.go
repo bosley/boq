@@ -12,3 +12,5 @@ func (b *Boolean) Type() ObjectType { return BooleanObj }
 
 // Inspect returns a string representation of the Boolean's Value
 func (b *Boolean) Inspect() string { return fmt.Sprintf("%t", b.Value) }
+
+func (x *Boolean) AsNativeTruthy() bool { return x.Value }

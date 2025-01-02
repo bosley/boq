@@ -169,6 +169,35 @@ func TestIntegerLiteralExpression(t *testing.T) {
 	}
 }
 
+func TestRealLiteralExpression(t *testing.T) {
+	input := "5.8399;"
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("Program doesn't have enough statements. Got: %d", len(program.Statements))
+	}
+
+	stmt, ok := program.Statements[0].(*ast.ExpressionStatement)
+	if !ok {
+		t.Fatalf("program.Statements[0] is not an *ast.ExpressionStatement. Got: %T", program.Statements[0])
+	}
+
+	literal, ok := stmt.Expression.(*ast.RealLiteral)
+	if !ok {
+		t.Fatalf("Expr not an *ast.IntegerLiteral. Got: %T", stmt.Expression)
+	}
+	if literal.Value != 5.8399 {
+		t.Errorf("literal.Value not %f. Got: %f", 5.8399, literal.Value)
+	}
+	if literal.TokenLiteral() != "5.8399" {
+		t.Errorf("literal.TokenLiteral() not %s. Got: %s", "5", literal.TokenLiteral())
+	}
+}
+
 func TestParsingPrefixExpressions(t *testing.T) {
 	prefixTests := []struct {
 		input        string
@@ -226,6 +255,7 @@ func TestParsingInfixExpressions(t *testing.T) {
 		{"5 <= 5;", 5, "<=", 5},
 		{"5 == 5;", 5, "==", 5},
 		{"5 != 5;", 5, "!=", 5},
+
 		{"true == true", true, "==", true},
 		{"true != false", true, "!=", false},
 		{"false == false", false, "==", false},
@@ -399,12 +429,20 @@ func TestOperatorPrecedenceParsing(t *testing.T) {
 			"add(a, b, 1, (2 * 3), (4 + 5), add(6, (7 * 8)))",
 		},
 		{
+			"add(a, b, 1.233, 2 * 0.3, 4 + 5, add(6, 7 * 8))",
+			"add(a, b, 1.233, (2 * 0.3), (4 + 5), add(6, (7 * 8)))",
+		},
+		{
 			"add(a + b + c * d / f + g)",
 			"add((((a + b) + ((c * d) / f)) + g))",
 		},
 		{
 			"a * [1, 2, 3, 4][b * c] * d",
 			"((a * ([1, 2, 3, 4][(b * c)])) * d)",
+		},
+		{
+			"a * [1.0, 2.1, 3.2, 4.3][b * c] * d",
+			"((a * ([1.0, 2.1, 3.2, 4.3][(b * c)])) * d)",
 		},
 		{
 			"add(a * b[2], b[1], 2 * [1, 2][1])",
@@ -977,6 +1015,10 @@ func testLiteralExpression(t *testing.T, expr ast.Expression, expected interface
 		return testIntegerLiteral(t, expr, int64(v))
 	case int64:
 		return testIntegerLiteral(t, expr, v)
+	case float32:
+		return testRealLiteral(t, expr, float64(v))
+	case float64:
+		return testRealLiteral(t, expr, float64(v))
 	case string:
 		return testIdentifier(t, expr, v)
 	case bool:
@@ -998,6 +1040,24 @@ func testIntegerLiteral(t *testing.T, intLiteral ast.Expression, value int64) bo
 	}
 	if integer.TokenLiteral() != fmt.Sprintf("%d", value) {
 		t.Errorf("integer.TokenLiteral() not %d. Got: %s", value, integer.TokenLiteral())
+		return false
+	}
+
+	return true
+}
+
+func testRealLiteral(t *testing.T, r ast.Expression, v float64) bool {
+	real, ok := r.(*ast.RealLiteral)
+	if !ok {
+		t.Errorf("realLiteral not an *ast.RealLiteral. Got: %T", r)
+		return false
+	}
+	if real.Value != v {
+		t.Errorf("real.Value not %f. Got: %f", v, real.Value)
+		return false
+	}
+	if real.TokenLiteral() != fmt.Sprintf("%f", v) {
+		t.Errorf("integer.TokenLiteral() not %f. Got: %s", v, real.TokenLiteral())
 		return false
 	}
 

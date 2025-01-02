@@ -71,10 +71,11 @@ func (l *Lexer) readIdentifier() string {
 	return string(l.input[position:l.position])
 }
 
-func (l *Lexer) readInteger() string {
+func (l *Lexer) readNumber() string {
 	position := l.position
 
-	for isInteger(l.char) {
+	// Accept ANY # of . so we dont fail yet
+	for isInteger(l.char) || l.char == '.' {
 		l.readChar()
 	}
 
@@ -256,8 +257,8 @@ func (l *Lexer) NextToken() token.Token {
 			t.Line = l.line
 			return t
 		} else if isInteger(l.char) {
-			t.Literal = l.readInteger()
-			t.Type = token.Integer
+			t.Literal = l.readNumber()
+			t.Type = token.Number
 			t.Line = l.line
 			return t
 		} else {

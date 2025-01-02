@@ -28,3 +28,5 @@ func (a *Array) Inspect() string {
 
 	return out.String()
 }
+
+func (x *Array) AsNativeTruthy() bool { return len(x.Elements) > 0 }

@@ -16,3 +16,5 @@ func (c *Closure) Type() ObjectType { return ClosureObj }
 func (c *Closure) Inspect() string {
 	return fmt.Sprintf("Closure[%p]", c)
 }
+
+func (x *Closure) AsNativeTruthy() bool { return true }

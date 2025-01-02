@@ -1,0 +1,8 @@
+rta(false, true == false)
+rta(false, false == true)
+
+rta(true, true == true)
+rta(true, false == false)
+
+rta(true, rta(true, true))
+rta(true, rta(false, false))

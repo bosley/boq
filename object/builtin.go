@@ -3,6 +3,8 @@ package object
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bosley/boq/rt"
 )
 
 // BuiltinFunction is a type representing functions we write in Go and
@@ -19,6 +21,8 @@ func (n *Builtin) Type() ObjectType { return BuiltinObj }
 
 // Inspect simply returns "builtin function"
 func (n *Builtin) Inspect() string { return "builtin function" }
+
+func (x *Builtin) AsNativeTruthy() bool { return true }
 
 // GetBuiltinByName takes a name, iterates over our builtins slice and returns
 // the appropriate builtin
@@ -49,6 +53,8 @@ var Builtins = []struct {
 	{"pop", &Builtin{Fn: bPop}},
 	{"split", &Builtin{Fn: bSplit}},
 	{"join", &Builtin{Fn: bJoin}},
+	{"yurt", &Builtin{Fn: bYurt}},
+	{"rta", &Builtin{Fn: bAssert}},
 }
 
 func bLen(args ...Object) Object {
@@ -217,4 +223,28 @@ func bJoin(args ...Object) Object {
 	return &String{
 		Value: strings.Join(goSlice, goString),
 	}
+}
+
+// yield unto runtime
+func bYurt(args ...Object) Object {
+	if len(args) != 1 {
+		return newError("Wrong number of arguments for yurt. Got: %d, Expected: 2", len(args))
+	}
+	rt.Boq.Yield(args[0])
+	return &Boolean{Value: true}
+}
+
+// runtime assertions
+func bAssert(args ...Object) Object {
+	if len(args) != 2 {
+		return newError("Wrong number of arguments. Got: %d, Expected: 2", len(args))
+	}
+	if args[0].Type() != BooleanObj {
+		return newError("First argument to `rta` must be a Boolean. Got: %s", args[0].Type())
+	}
+	if args[0].AsNativeTruthy() != args[1].AsNativeTruthy() {
+		rt.Boq.Stop(rt.SRAssertionFailure, 1)
+		return &Boolean{Value: false}
+	}
+	return &Boolean{Value: true}
 }

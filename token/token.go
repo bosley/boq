@@ -7,7 +7,7 @@ const (
 
 	// Identifiers & literals
 	Identifier = "IDENTIFIER" // add, foobar, x, y, ...
-	Integer    = "INTEGER"
+	Number     = "NUMBER"
 	String     = "STRING"
 
 	// Operators

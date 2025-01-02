@@ -14,4 +14,6 @@ var builtinFunctions = map[string]*object.Builtin{
 	"pop":   object.GetBuiltinByName("pop"),
 	"split": object.GetBuiltinByName("split"),
 	"join":  object.GetBuiltinByName("join"),
+	"yurt":  object.GetBuiltinByName("yurt"),
+	"rta":   object.GetBuiltinByName("rta"),
 }
