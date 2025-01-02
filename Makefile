@@ -2,7 +2,7 @@ GOPATH:=$(shell go env GOPATH)
 
 .PHONY: run
 run:
-	go run main.go --repl
+	go run main.go
 
 .PHONY: build-mac
 build-mac:

@@ -1,4 +1,4 @@
-package brt
+package origin
 
 import (
 	"github.com/bosley/boq/ast"
@@ -60,4 +60,8 @@ func (x *fileOrigin) Bytecode() compiler.Bytecode {
 
 func (x *fileOrigin) Errors() []string {
 	return x.errors
+}
+
+func (x *fileOrigin) Ready() bool {
+	return kit.FileExists(x.path)
 }
