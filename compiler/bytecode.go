@@ -1,0 +1,66 @@
+package compiler
+
+import (
+	"encoding/gob"
+	"fmt"
+	"os"
+
+	"github.com/bosley/boq/code"
+	"github.com/bosley/boq/object"
+)
+
+// Bytecode contains the Instructions our Compiler generated and the Constants the
+// Compiler evaluated
+type Bytecode struct {
+	Instructions code.Instructions
+	Constants    []object.Object
+}
+
+// Save writes the bytecode (Instructions and Constants) to a file
+func (b *Bytecode) Save(filename string) error {
+	file, err := os.Create(filename)
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+	defer file.Close()
+
+	encoder := gob.NewEncoder(file)
+
+	// Encode both Instructions and Constants
+	if err := encoder.Encode(b.Instructions); err != nil {
+		return fmt.Errorf("failed to encode instructions: %w", err)
+	}
+
+	if err := encoder.Encode(b.Constants); err != nil {
+		return fmt.Errorf("failed to encode constants: %w", err)
+	}
+
+	return nil
+}
+
+// Load reads the bytecode (Instructions and Constants) from a file
+func (b *Bytecode) Load(filename string) error {
+	file, err := os.Open(filename)
+	if err != nil {
+		return fmt.Errorf("failed to open file: %w", err)
+	}
+	defer file.Close()
+
+	decoder := gob.NewDecoder(file)
+
+	// Decode Instructions
+	var instructions code.Instructions
+	if err := decoder.Decode(&instructions); err != nil {
+		return fmt.Errorf("failed to decode instructions: %w", err)
+	}
+	b.Instructions = instructions
+
+	// Decode Constants
+	var constants []object.Object
+	if err := decoder.Decode(&constants); err != nil {
+		return fmt.Errorf("failed to decode constants: %w", err)
+	}
+	b.Constants = constants
+
+	return nil
+}
