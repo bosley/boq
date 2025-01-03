@@ -30,10 +30,7 @@ type Runtime interface {
 var _ Runtime = &defaultRt{}
 
 type defaultRt struct {
-}
-
-func init() {
-	Boq = &defaultRt{}
+	persistAt string
 }
 
 func (rt *defaultRt) Start() error {
@@ -42,6 +39,7 @@ func (rt *defaultRt) Start() error {
 
 func (rt *defaultRt) Stop(sr StopReason, code int64) {
 	slog.Debug("runtime stop", "sr", string(sr), "c", code)
+	os.RemoveAll(rt.persistAt)
 	os.Exit(int(code))
 }
 
