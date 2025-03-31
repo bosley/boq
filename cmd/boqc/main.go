@@ -5,11 +5,10 @@ import (
 	"os"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
+	"github.com/bosley/boq/evaluator"
 	"github.com/bosley/boq/object"
 	"github.com/bosley/boq/origin"
 	"github.com/bosley/boq/repl"
-	"github.com/bosley/boq/vm"
 )
 
 func main() {
@@ -26,24 +25,9 @@ func main() {
 		fmt.Println(len(l), "errors:", l)
 	}
 
-	fmt.Println(compileBytecodeAndRun(program).Inspect())
+	fmt.Println(evaluateAst(program).Inspect())
 }
-
-// Compile program to bytecode, pass to VM, and run. Returns the last popped stack element (result)
-func compileBytecodeAndRun(program *ast.RootNode) object.Object {
-	comp := compiler.New()
-
-	err := comp.Compile(program)
-	if err != nil {
-		fmt.Printf("compiler error: %s", err)
-	}
-
-	vm := vm.New(comp.Bytecode())
-
-	err = vm.Run()
-	if err != nil {
-		fmt.Printf("vm error: %s", err)
-	}
-
-	return vm.LastPoppedStackElement()
+func evaluateAst(program *ast.RootNode) object.Object {
+	env := object.NewEnvironment()
+	return evaluator.Eval(program, env)
 }

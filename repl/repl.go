@@ -6,12 +6,10 @@ import (
 	"io"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
 	"github.com/bosley/boq/evaluator"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/object"
 	"github.com/bosley/boq/parser"
-	"github.com/bosley/boq/vm"
 )
 
 // Oops ...need I explain?
@@ -27,13 +25,8 @@ o888   888o   ooooooo  ooooooooo    oooooooo8 8888
 // Start - starts REPL, passes stdin to lexer line by line
 func Start(in io.Reader, out io.Writer) {
 	scanner := bufio.NewScanner(in)
-	constants := []object.Object{}
-	globals := make([]object.Object, vm.GlobalsSize)
-	symbolTable := compiler.NewSymbolTable()
 
-	for i, v := range object.Builtins {
-		symbolTable.DefineBuiltin(i, v.Name)
-	}
+	env := object.NewEnvironment()
 
 	for {
 		fmt.Printf(">> ")
@@ -53,10 +46,7 @@ func Start(in io.Reader, out io.Writer) {
 			continue
 		}
 
-		if err := compileAndExecute(symbolTable, constants, program, globals, out); err != nil {
-			fmt.Fprintf(out, "Woops! Compilation failed:\n %s\n", err)
-			continue
-		}
+		evaluate(program, env, out)
 	}
 }
 
@@ -66,35 +56,6 @@ func evaluate(program *ast.RootNode, env *object.Environment, out io.Writer) {
 		io.WriteString(out, evaluated.Inspect())
 		io.WriteString(out, "\n")
 	}
-}
-
-func compileAndExecute(
-	symbolTable *compiler.SymbolTable,
-	constants []object.Object,
-	program *ast.RootNode,
-	globals []object.Object,
-	out io.Writer,
-) error {
-	comp := compiler.NewWithState(symbolTable, constants)
-	err := comp.Compile(program)
-	if err != nil {
-		return err
-	}
-
-	code := comp.Bytecode()
-	constants = code.Constants
-
-	machine := vm.NewWithGlobalsState(code, globals)
-	err = machine.Run()
-	if err != nil {
-		fmt.Fprintf(out, "Woops! Executing bytecode failed:\n %s\n", err)
-	}
-
-	lastPopped := machine.LastPoppedStackElement()
-	io.WriteString(out, lastPopped.Inspect())
-	io.WriteString(out, "\n")
-
-	return nil
 }
 
 func printParserErrors(out io.Writer, errors []string) {

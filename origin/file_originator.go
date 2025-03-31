@@ -2,7 +2,6 @@ package origin
 
 import (
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
 	"github.com/bosley/boq/kit"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/parser"
@@ -42,20 +41,6 @@ func (x *fileOrigin) Ast() *ast.RootNode {
 		return nil
 	}
 	return result
-}
-
-func (x *fileOrigin) Bytecode() compiler.Bytecode {
-	a := x.Ast()
-	if len(x.errors) > 0 {
-		return compiler.Bytecode{}
-	}
-	c := compiler.New()
-	e := c.Compile(a)
-	if e != nil {
-		x.errors = append(x.errors, e.Error())
-		return compiler.Bytecode{}
-	}
-	return *c.Bytecode()
 }
 
 func (x *fileOrigin) Errors() []string {

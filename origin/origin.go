@@ -2,7 +2,6 @@ package origin
 
 import (
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
 )
 
 // Something that produces/ contains source code that can be compiled
@@ -11,10 +10,6 @@ type Originator interface {
 	// Attempt to parse the originator data
 	// May return nil, check Error() for failure(s)
 	Ast() *ast.RootNode
-
-	// Attempt to compile the target
-	// May return nil, check Error() for failure(s)
-	Bytecode() compiler.Bytecode
 
 	// Check for any and all errors that have accumulated since the last Ast() or Bytecode()
 	// call
