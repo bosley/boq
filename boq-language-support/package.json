@@ -1,0 +1,31 @@
+{
+  "name": "boq-language",
+  "displayName": "Boq Language Support",
+  "description": "Syntax highlighting for the Boq programming language",
+  "version": "0.0.1",
+  "publisher": "bosley",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bosley/boq/boq-language-support"
+  },
+  "license": "MIT",
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [{
+      "id": "boq",
+      "aliases": ["Boq", "boq"],
+      "extensions": [".boq"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "boq",
+      "scopeName": "source.boq",
+      "path": "./syntaxes/boq.tmLanguage.json"
+    }]
+  }
+} 
