@@ -4,13 +4,19 @@ GOPATH:=$(shell go env GOPATH)
 run:
 	go run main.go
 
+setup:
+	mkdir -p build
+
+clean:
+	rm -rf build
+
 .PHONY: build-mac
-build-mac:
-	go build -o boq ./cmd/boqc/*.go
+build-mac: clean setup
+	go build -o build/boq ./cmd/boqc/*.go
 
 .PHONY: build-linux
-build-linux:
-	CGO_ENABLED=0 GOOS=linux go build -o boq
+build-linux: clean setup
+	CGO_ENABLED=0 GOOS=linux go build -o build/boq ./cmd/boqc/*.go
 
 .PHONY: test
 test:

@@ -1,6 +1,5 @@
 .DS_Store
 
-boq
 # Binaries for programs and plugins
 *.exe
 *.exe~
@@ -18,3 +17,4 @@ boq
 # vendor/
 
 dist/
+build/
