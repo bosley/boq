@@ -1,0 +1,48 @@
+// Simple counter (like a for loop)
+let countTo = func(n) {
+  let counter = func(i, max) {
+    if (i <= max) {
+      print(i);
+      counter(i + 1, max);
+    }
+  };
+  
+  counter(1, n);
+};
+
+print("Counting from 1 to 5:");
+countTo(5);
+
+// Simple array iterator 
+let printArray = func(array) {
+  let helper = func(arr, index) {
+    if (index < len(arr)) {
+      print(arr[index]);
+      helper(arr, index + 1);
+    }
+  };
+  
+  helper(array, 0);
+};
+
+print("Printing array items:");
+let numbers = [10, 20, 30, 40, 50];
+printArray(numbers);
+
+// Sum an array with recursion
+let sumArray = func(array) {
+  let helper = func(arr, index, total) {
+    if (index < len(arr)) {
+      let newTotal = total + arr[index];
+      helper(arr, index + 1, newTotal);
+    } else {
+      print("Sum:");
+      print(total);
+    }
+  };
+  
+  helper(array, 0, 0);
+};
+
+print("Summing array:");
+sumArray(numbers);
