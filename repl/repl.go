@@ -2,6 +2,7 @@ package repl
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 
@@ -51,6 +52,7 @@ func Start(in io.Reader, out io.Writer) {
 }
 
 func evaluate(program *ast.RootNode, env *object.Environment, out io.Writer) {
+	evaluator := evaluator.New(context.Background())
 	evaluated := evaluator.Eval(program, env)
 	if evaluated != nil {
 		io.WriteString(out, evaluated.Inspect())

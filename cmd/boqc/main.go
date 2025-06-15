@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -29,5 +30,6 @@ func main() {
 }
 func evaluateAst(program *ast.RootNode) object.Object {
 	env := object.NewEnvironment()
+	evaluator := evaluator.New(context.Background())
 	return evaluator.Eval(program, env)
 }

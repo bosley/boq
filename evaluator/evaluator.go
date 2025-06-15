@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/bosley/boq/ast"
@@ -15,37 +16,45 @@ var (
 	Null  = &object.Null{}
 )
 
+type Evaluator struct {
+	ctx context.Context
+}
+
+func New(ctx context.Context) *Evaluator {
+	return &Evaluator{ctx: ctx}
+}
+
 // Eval takes an ast.Node (starting with the RootNode) and traverses the AST.
 // It switches on the node's type and recursively evaluates them appropriately
-func Eval(node ast.Node, env *object.Environment) object.Object {
+func (e *Evaluator) Eval(node ast.Node, env *object.Environment) object.Object {
 	switch node := node.(type) {
 
 	// Statements
 	case *ast.RootNode:
-		return evalRootNode(node, env)
+		return e.evalRootNode(node, env)
 
 	case *ast.BlockStatement:
-		return evalBlockStmt(node, env)
+		return e.evalBlockStmt(node, env)
 
 	case *ast.ExpressionStatement:
-		return Eval(node.Expression, env)
+		return e.Eval(node.Expression, env)
 
 	case *ast.ReturnStatement:
-		val := Eval(node.ReturnValue, env)
+		val := e.Eval(node.ReturnValue, env)
 		if isError(val) {
 			return val
 		}
 		return &object.ReturnValue{Value: val}
 
 	case *ast.LetStatement:
-		val := Eval(node.Value, env)
+		val := e.Eval(node.Value, env)
 		if isError(val) {
 			return val
 		}
 		env.Set(node.Name.Value, val)
 
 	case *ast.ConstStatement:
-		val := Eval(node.Value, env)
+		val := e.Eval(node.Value, env)
 		if isError(val) {
 			return val
 		}
@@ -59,34 +68,34 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return &object.String{Value: node.Value}
 
 	case *ast.Boolean:
-		return nativeBoolToBooleanObj(node.Value)
+		return e.nativeBoolToBooleanObj(node.Value)
 
 	case *ast.PrefixExpression:
-		right := Eval(node.Right, env)
+		right := e.Eval(node.Right, env)
 		if isError(right) {
 			return right
 		}
-		return evalPrefixExpr(node.Operator, right, node.Token.Line)
+		return e.evalPrefixExpr(node.Operator, right, node.Token.Line)
 
 	case *ast.InfixExpression:
-		left := Eval(node.Left, env)
+		left := e.Eval(node.Left, env)
 		if isError(left) {
 			return left
 		}
-		right := Eval(node.Right, env)
+		right := e.Eval(node.Right, env)
 		if isError(right) {
 			return right
 		}
-		return evalInfixExpr(node.Operator, left, right, node.Token.Line)
+		return e.evalInfixExpr(node.Operator, left, right, node.Token.Line)
 
 	case *ast.PostfixExpression:
-		return evalPostfixExpr(env, node.Operator, node)
+		return e.evalPostfixExpr(env, node.Operator, node)
 
 	case *ast.IfExpression:
-		return evalIfExpr(node, env)
+		return e.evalIfExpr(node, env)
 
 	case *ast.Identifier:
-		return evalIdentifier(node, env)
+		return e.evalIdentifier(node, env)
 
 	case *ast.FunctionLiteral:
 		params := node.Parameters
@@ -98,46 +107,46 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		}
 
 	case *ast.CallExpression:
-		fn := Eval(node.Function, env)
+		fn := e.Eval(node.Function, env)
 		if isError(fn) {
 			return fn
 		}
-		args := evalExprs(node.Arguments, env)
+		args := e.evalExprs(node.Arguments, env)
 		if len(args) == 1 && isError(args[0]) {
 			return args[0]
 		}
-		return applyFunction(fn, args, node.Token.Line)
+		return e.applyFunction(fn, args, node.Token.Line)
 
 	case *ast.ArrayLiteral:
-		elements := evalExprs(node.Elements, env)
+		elements := e.evalExprs(node.Elements, env)
 		if len(elements) == 1 && isError(elements[0]) {
 			return elements[0]
 		}
 		return &object.Array{Elements: elements}
 
 	case *ast.IndexExpression:
-		left := Eval(node.Left, env)
+		left := e.Eval(node.Left, env)
 		if isError(left) {
 			return left
 		}
-		index := Eval(node.Index, env)
+		index := e.Eval(node.Index, env)
 		if isError(index) {
 			return index
 		}
-		return evalIndexExpr(left, index, node.Token.Line)
+		return e.evalIndexExpr(left, index, node.Token.Line)
 
 	case *ast.HashLiteral:
-		return evalHashLiteral(node, env)
+		return e.evalHashLiteral(node, env)
 	}
 
 	return nil
 }
 
-func evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object {
+func (e *Evaluator) evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object {
 	var result object.Object
 
 	for _, stmt := range rootNode.Statements {
-		result = Eval(stmt, env)
+		result = e.Eval(stmt, env)
 
 		switch result := result.(type) {
 		case *object.ReturnValue:
@@ -150,11 +159,11 @@ func evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object
 	return result
 }
 
-func evalBlockStmt(block *ast.BlockStatement, env *object.Environment) object.Object {
+func (e *Evaluator) evalBlockStmt(block *ast.BlockStatement, env *object.Environment) object.Object {
 	var result object.Object
 
 	for _, stmt := range block.Statements {
-		result = Eval(stmt, env)
+		result = e.Eval(stmt, env)
 
 		if result != nil {
 			rt := result.Type()
@@ -167,16 +176,15 @@ func evalBlockStmt(block *ast.BlockStatement, env *object.Environment) object.Ob
 	return result
 }
 
-func nativeBoolToBooleanObj(input bool) *object.Boolean {
+func (e *Evaluator) nativeBoolToBooleanObj(input bool) *object.Boolean {
 	if input {
 		return True
 	}
-
 	return False
 }
 
 // Coerce our different object types to booleans for truthy/falsey values
-func coerceObjToNativeBool(o object.Object) bool {
+func (e *Evaluator) coerceObjToNativeBool(o object.Object) bool {
 	if rv, ok := o.(*object.ReturnValue); ok {
 		o = rv.Value
 	}
@@ -199,18 +207,18 @@ func coerceObjToNativeBool(o object.Object) bool {
 	}
 }
 
-func evalPrefixExpr(operator string, right object.Object, line int) object.Object {
+func (e *Evaluator) evalPrefixExpr(operator string, right object.Object, line int) object.Object {
 	switch operator {
 	case "!":
-		return evalBangOperatorExpr(right)
+		return e.evalBangOperatorExpr(right)
 	case "-":
-		return evalMinusPrefixOperatorExpr(right, line)
+		return e.evalMinusPrefixOperatorExpr(right, line)
 	default:
 		return newError("Line %d: Unknown operator: %s%s", line, operator, right.Type())
 	}
 }
 
-func evalBangOperatorExpr(right object.Object) object.Object {
+func (e *Evaluator) evalBangOperatorExpr(right object.Object) object.Object {
 	switch right {
 	case True:
 		return False
@@ -223,7 +231,7 @@ func evalBangOperatorExpr(right object.Object) object.Object {
 	}
 }
 
-func evalMinusPrefixOperatorExpr(right object.Object, line int) object.Object {
+func (e *Evaluator) evalMinusPrefixOperatorExpr(right object.Object, line int) object.Object {
 	if right.Type() != object.IntegerObj {
 		return newError("Line %d: Unknown operator: -%s", line, right.Type())
 	}
@@ -233,7 +241,7 @@ func evalMinusPrefixOperatorExpr(right object.Object, line int) object.Object {
 	return &object.Integer{Value: -value}
 }
 
-func evalPostfixExpr(env *object.Environment, operator string, node *ast.PostfixExpression) object.Object {
+func (e *Evaluator) evalPostfixExpr(env *object.Environment, operator string, node *ast.PostfixExpression) object.Object {
 	switch operator {
 	case "++":
 		val, ok := env.Get(node.Token.Literal)
@@ -270,20 +278,20 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 	}
 }
 
-func evalInfixExpr(operator string, left, right object.Object, line int) object.Object {
+func (e *Evaluator) evalInfixExpr(operator string, left, right object.Object, line int) object.Object {
 	switch {
 	case left.Type() == object.IntegerObj && right.Type() == object.IntegerObj:
-		return evalIntegerInfixExpr(operator, left, right, line)
+		return e.evalIntegerInfixExpr(operator, left, right, line)
 	case left.Type() == object.StringObj && right.Type() == object.StringObj:
-		return evalStringInfixExpr(operator, left, right, line)
+		return e.evalStringInfixExpr(operator, left, right, line)
 	case operator == "==":
-		return nativeBoolToBooleanObj(left == right)
+		return e.nativeBoolToBooleanObj(left == right)
 	case operator == "!=":
-		return nativeBoolToBooleanObj(left != right)
+		return e.nativeBoolToBooleanObj(left != right)
 	case operator == "&&":
-		return nativeBoolToBooleanObj(coerceObjToNativeBool(left) && coerceObjToNativeBool(right))
+		return e.nativeBoolToBooleanObj(e.coerceObjToNativeBool(left) && e.coerceObjToNativeBool(right))
 	case operator == "||":
-		return nativeBoolToBooleanObj(coerceObjToNativeBool(left) || coerceObjToNativeBool(right))
+		return e.nativeBoolToBooleanObj(e.coerceObjToNativeBool(left) || e.coerceObjToNativeBool(right))
 	case left.Type() != right.Type():
 		return newError("Line %d: Type mismatch: %s %s %s", line, left.Type(), operator, right.Type())
 	default:
@@ -292,16 +300,16 @@ func evalInfixExpr(operator string, left, right object.Object, line int) object.
 	}
 }
 
-func evalIfExpr(ifExpr *ast.IfExpression, env *object.Environment) object.Object {
-	condition := Eval(ifExpr.Condition, env)
+func (e *Evaluator) evalIfExpr(ifExpr *ast.IfExpression, env *object.Environment) object.Object {
+	condition := e.Eval(ifExpr.Condition, env)
 	if isError(condition) {
 		return condition
 	}
 
 	if isTruthy(condition) {
-		return Eval(ifExpr.Consequence, env)
+		return e.Eval(ifExpr.Consequence, env)
 	} else if ifExpr.Alternative != nil {
-		return Eval(ifExpr.Alternative, env)
+		return e.Eval(ifExpr.Alternative, env)
 	} else {
 		return Null
 	}
@@ -320,7 +328,7 @@ func isTruthy(obj object.Object) bool {
 	}
 }
 
-func evalIntegerInfixExpr(operator string, left, right object.Object, line int) object.Object {
+func (e *Evaluator) evalIntegerInfixExpr(operator string, left, right object.Object, line int) object.Object {
 	leftVal := left.(*object.Integer).Value
 	rightVal := right.(*object.Integer).Value
 
@@ -336,23 +344,23 @@ func evalIntegerInfixExpr(operator string, left, right object.Object, line int) 
 	case "%":
 		return &object.Integer{Value: leftVal % rightVal}
 	case "<":
-		return nativeBoolToBooleanObj(leftVal < rightVal)
+		return e.nativeBoolToBooleanObj(leftVal < rightVal)
 	case ">":
-		return nativeBoolToBooleanObj(leftVal > rightVal)
+		return e.nativeBoolToBooleanObj(leftVal > rightVal)
 	case "<=":
-		return nativeBoolToBooleanObj(leftVal <= rightVal)
+		return e.nativeBoolToBooleanObj(leftVal <= rightVal)
 	case ">=":
-		return nativeBoolToBooleanObj(leftVal >= rightVal)
+		return e.nativeBoolToBooleanObj(leftVal >= rightVal)
 	case "==":
-		return nativeBoolToBooleanObj(leftVal == rightVal)
+		return e.nativeBoolToBooleanObj(leftVal == rightVal)
 	case "!=":
-		return nativeBoolToBooleanObj(leftVal != rightVal)
+		return e.nativeBoolToBooleanObj(leftVal != rightVal)
 	default:
 		return newError("Line %d: Unknown operator: %s %s %s", line, left.Type(), operator, right.Type())
 	}
 }
 
-func evalStringInfixExpr(operator string, left, right object.Object, line int) object.Object {
+func (e *Evaluator) evalStringInfixExpr(operator string, left, right object.Object, line int) object.Object {
 	leftVal := left.(*object.String).Value
 	rightVal := right.(*object.String).Value
 
@@ -360,16 +368,16 @@ func evalStringInfixExpr(operator string, left, right object.Object, line int) o
 	case "+":
 		return &object.String{Value: leftVal + rightVal}
 	case "==":
-		return nativeBoolToBooleanObj(leftVal == rightVal)
+		return e.nativeBoolToBooleanObj(leftVal == rightVal)
 	case "!=":
-		return nativeBoolToBooleanObj(leftVal != rightVal)
+		return e.nativeBoolToBooleanObj(leftVal != rightVal)
 	default:
 		return newError("Line %d: Unknown operator: %s %s %s", line, left.Type(), operator, right.Type())
 	}
 
 }
 
-func evalIdentifier(node *ast.Identifier, env *object.Environment) object.Object {
+func (e *Evaluator) evalIdentifier(node *ast.Identifier, env *object.Environment) object.Object {
 	if val, ok := env.Get(node.Value); ok {
 		return val
 	}
@@ -381,18 +389,18 @@ func evalIdentifier(node *ast.Identifier, env *object.Environment) object.Object
 	return newError("Line %d: Identifier not found: %s", node.Token.Line, node.Value)
 }
 
-func evalIndexExpr(left, index object.Object, line int) object.Object {
+func (e *Evaluator) evalIndexExpr(left, index object.Object, line int) object.Object {
 	switch {
 	case left.Type() == object.ArrayObj && index.Type() == object.IntegerObj:
-		return evalArrayIndexExpr(left, index)
+		return e.evalArrayIndexExpr(left, index)
 	case left.Type() == object.HashObj:
-		return evalHashIndexExpr(left, index, line)
+		return e.evalHashIndexExpr(left, index, line)
 	default:
 		return newError("Line %d: Index operator not supported: %s", line, left.Type())
 	}
 }
 
-func evalArrayIndexExpr(array, index object.Object) object.Object {
+func (e *Evaluator) evalArrayIndexExpr(array, index object.Object) object.Object {
 	arrayObj := array.(*object.Array)
 	idx := index.(*object.Integer).Value
 	max := int64(len(arrayObj.Elements) - 1)
@@ -404,7 +412,7 @@ func evalArrayIndexExpr(array, index object.Object) object.Object {
 	return arrayObj.Elements[idx]
 }
 
-func evalHashIndexExpr(hash, index object.Object, line int) object.Object {
+func (e *Evaluator) evalHashIndexExpr(hash, index object.Object, line int) object.Object {
 	hashObj := hash.(*object.Hash)
 
 	key, ok := index.(object.Hashable)
@@ -420,11 +428,11 @@ func evalHashIndexExpr(hash, index object.Object, line int) object.Object {
 	return pair.Value
 }
 
-func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Object {
+func (e *Evaluator) evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Object {
 	pairs := make(map[object.HashKey]object.HashPair)
 
 	for keyNode, valueNode := range node.Pairs {
-		key := Eval(keyNode, env)
+		key := e.Eval(keyNode, env)
 		if isError(key) {
 			return key
 		}
@@ -434,7 +442,7 @@ func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Obje
 			return newError("Line %d: Unusable as a hash key: %s", node.Token.Line, key.Type())
 		}
 
-		value := Eval(valueNode, env)
+		value := e.Eval(valueNode, env)
 		if isError(value) {
 			return value
 		}
@@ -446,11 +454,11 @@ func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Obje
 	return &object.Hash{Pairs: pairs}
 }
 
-func evalExprs(exprs []ast.Expression, env *object.Environment) []object.Object {
+func (e *Evaluator) evalExprs(exprs []ast.Expression, env *object.Environment) []object.Object {
 	var result []object.Object
 
 	for _, expr := range exprs {
-		evaluated := Eval(expr, env)
+		evaluated := e.Eval(expr, env)
 		if isError(evaluated) {
 			return []object.Object{evaluated}
 		}
@@ -460,15 +468,15 @@ func evalExprs(exprs []ast.Expression, env *object.Environment) []object.Object 
 	return result
 }
 
-func applyFunction(function object.Object, args []object.Object, line int) object.Object {
+func (e *Evaluator) applyFunction(function object.Object, args []object.Object, line int) object.Object {
 	switch fn := function.(type) {
 	case *object.Function:
 		if len(args) != len(fn.Parameters) {
 			return newError("Line %d: Wrong number of arguments: expected %d, got %d", line, len(fn.Parameters), len(args))
 		}
-		extendedEnv := extendFunctionEnv(fn, args)
-		evaluated := Eval(fn.Body, extendedEnv)
-		return unwrapReturnValue(evaluated)
+		extendedEnv := e.extendFunctionEnv(fn, args)
+		evaluated := e.Eval(fn.Body, extendedEnv)
+		return e.unwrapReturnValue(evaluated)
 	case *object.Builtin:
 		if result := fn.Fn(args...); result != nil {
 			return result
@@ -479,7 +487,7 @@ func applyFunction(function object.Object, args []object.Object, line int) objec
 	}
 }
 
-func extendFunctionEnv(fn *object.Function, args []object.Object) *object.Environment {
+func (e *Evaluator) extendFunctionEnv(fn *object.Function, args []object.Object) *object.Environment {
 	env := object.NewEnclosedEnvironment(fn.Env)
 	for i, param := range fn.Parameters {
 		env.Set(param.Value, args[i])
@@ -487,7 +495,7 @@ func extendFunctionEnv(fn *object.Function, args []object.Object) *object.Enviro
 	return env
 }
 
-func unwrapReturnValue(obj object.Object) object.Object {
+func (e *Evaluator) unwrapReturnValue(obj object.Object) object.Object {
 	if returnValue, ok := obj.(*object.ReturnValue); ok {
 		return returnValue.Value
 	}

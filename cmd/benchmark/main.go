@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -36,6 +37,7 @@ func main() {
 
 	env := object.NewEnvironment()
 	start := time.Now()
+	evaluator := evaluator.New(context.Background())
 	result = evaluator.Eval(program, env)
 	duration = time.Since(start)
 
