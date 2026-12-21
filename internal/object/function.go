@@ -13,6 +13,7 @@ type Function struct {
 	Parameters []*ast.Identifier
 	Body       *ast.BlockStatement
 	Env        *Environment
+	SourceDir  string
 }
 
 // Type returns our Function's ObjectType (FunctionObj)

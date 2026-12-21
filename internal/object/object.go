@@ -23,6 +23,7 @@ const (
 	CompiledFunctionObj = "COMPILED_FUNCTION_OBJ"
 	ClosureObj          = "CLOSURE"
 	CellObj             = "CELL"
+	EnvObj              = "ENV"
 )
 
 // Object represents Boq's object system. Every value in Boq
@@ -47,4 +48,6 @@ func init() {
 	gob.Register(&Hash{})
 	gob.Register(&CompiledFunction{})
 	gob.Register(&Closure{})
+	gob.Register(&Cell{})
+	gob.Register(&Env{})
 }

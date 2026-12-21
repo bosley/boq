@@ -2,7 +2,7 @@
 
 The tree-walking evaluator turns a Boq AST into runtime values. It lives in [`internal/evaluator`](../internal/evaluator/evaluator.go) and shares the object model in [`internal/object`](../internal/object/object.go).
 
-`boqc` runs programs on the bytecode VM. The evaluator is a second, complete engine: tests call `evaluator.Eval`, and [`cmd/benchmark`](../cmd/benchmark/main.go) can select it with `-engine eval`.
+`boqc` runs programs on the bytecode VM. The evaluator is a second, complete engine: tests call `evaluator.Eval`, and [`cmd/benchmark`](../cmd/benchmark/main.go) can select it with `-engine eval`. Import tests call `evaluator.EvalWithDir` so paths resolve next to the fixture files.
 
 ## Contents
 
@@ -140,6 +140,7 @@ flowchart TB
 | `RETURN_VALUE` | [`ReturnValue`](../internal/object/return_value.go) | wrapped value | inner `Inspect()` | `return` |
 | `BREAK` | [`Break`](../internal/object/break.go) | empty | `break` | `break` |
 | `CONTINUE` | [`Continue`](../internal/object/continue.go) | empty | `continue` | `continue` |
+| `ENV` | [`Env`](../internal/object/env.go) | exported members | `env{name: value, ...}` | `env({ ... })` |
 
 ### Types the VM produces
 
@@ -253,6 +254,9 @@ The VM implements the same closure idea with [`Cell`](../internal/object/cell.go
 | [`ForStatement`](../ast/for_statement.go) | `Null` when the loop ends, or a bubbled `return` / `Error` |
 | [`BreakStatement`](../ast/break_statement.go) | `Break` singleton |
 | [`ContinueStatement`](../ast/continue_statement.go) | `Continue` singleton |
+| [`ExportStatement`](../ast/export_statement.go) | Bind the name and record it as exported |
+| [`ImportStatement`](../ast/import_statement.go) | Run each file in an isolated environment and lift exports |
+| [`MemberAssignStatement`](../ast/member_assign_statement.go) | Write a published `env` member |
 
 ### `let`, `const`, and assignment
 
@@ -342,6 +346,8 @@ flowchart TD
 | [`HashLiteral`](../ast/hash_literal.go) | `Hash` of evaluated pairs |
 | [`IndexExpression`](../ast/index_expression.go) | element, `Null`, or `Error` |
 | [`BlockStatement`](../ast/block_statement.go) | last value in the block |
+| [`EnvLiteral`](../ast/env_literal.go) | `Env` of exported names from an enclosed environment |
+| [`MemberExpression`](../ast/member_expression.go) | published member, or `Error` |
 
 ```mermaid
 sequenceDiagram

@@ -40,6 +40,8 @@ type VM struct {
 	frames        []*Frame
 	framesIndex   int
 	maxFramesUsed int // maximum stack tops used
+	pages         []compiler.Page
+	imported      *object.Env
 }
 
 // New initializers and returns a pointer to a VM. It takes bytecode and sets the bytecode's instructions
@@ -62,6 +64,7 @@ func New(bytecode *compiler.Bytecode) *VM {
 		globals:     make([]object.Object, GlobalsSize),
 		frames:      frames,
 		framesIndex: 1,
+		pages:       bytecode.Pages,
 	}
 }
 
@@ -88,11 +91,22 @@ func (vm *VM) LastPoppedStackElement() object.Object {
 
 // Run runs our VM and starts the fetch-decode-execute cycle
 func (vm *VM) Run() error {
+	return vm.runFrames(1)
+}
+
+func (vm *VM) runFrames(minFrames int) error {
 	var ip int
 	var ins code.Instructions
 	var op code.Opcode
 
-	for vm.currentFrame().ip < len(vm.currentFrame().Instructions())-1 {
+	for vm.framesIndex >= minFrames {
+		if vm.currentFrame().ip >= len(vm.currentFrame().Instructions())-1 {
+			if vm.framesIndex == minFrames {
+				return nil
+			}
+			return fmt.Errorf("frame ended without return")
+		}
+
 		vm.currentFrame().ip++
 
 		ip = vm.currentFrame().ip
@@ -209,7 +223,7 @@ func (vm *VM) Run() error {
 			globalIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
 
-			err := vm.push(unwrapCell(vm.globals[globalIndex]))
+			err := vm.push(unwrapCell(vm.currentGlobals()[globalIndex]))
 			if err != nil {
 				return err
 			}
@@ -368,6 +382,37 @@ func (vm *VM) Run() error {
 
 			err := vm.push(currentClosure)
 			if err != nil {
+				return err
+			}
+
+		case code.OpMakeEnv:
+			numExports := int(code.ReadUint16(ins[ip+1:]))
+			vm.currentFrame().ip += 2
+			if err := vm.executeMakeEnv(numExports); err != nil {
+				return err
+			}
+
+		case code.OpMember:
+			if err := vm.executeMember(); err != nil {
+				return err
+			}
+
+		case code.OpSetMember:
+			if err := vm.executeSetMember(); err != nil {
+				return err
+			}
+
+		case code.OpImport:
+			pageIndex := int(code.ReadUint16(ins[ip+1:]))
+			vm.currentFrame().ip += 2
+			if err := vm.executeImport(pageIndex); err != nil {
+				return err
+			}
+
+		case code.OpGetExport:
+			constIndex := code.ReadUint16(ins[ip+1:])
+			vm.currentFrame().ip += 2
+			if err := vm.executeGetExport(int(constIndex)); err != nil {
 				return err
 			}
 		}
@@ -815,7 +860,7 @@ func (vm *VM) pushClosure(constIndex int, numFree int) error {
 	}
 
 	vm.sp = vm.sp - numFree
-	closure := &object.Closure{Fn: function, Free: free}
+	closure := &object.Closure{Fn: function, Free: free, Globals: vm.currentGlobals()}
 
 	return vm.push(closure)
 }
@@ -862,12 +907,142 @@ func ensureCell(slot *object.Object) *object.Cell {
 	return cell
 }
 
+func (vm *VM) currentGlobals() []object.Object {
+	if cl := vm.currentFrame().closure; cl != nil && cl.Globals != nil {
+		return cl.Globals
+	}
+	return vm.globals
+}
+
 func (vm *VM) setGlobal(index int, val object.Object) {
-	setCellValue(&vm.globals[index], val)
+	globals := vm.currentGlobals()
+	setCellValue(&globals[index], val)
 }
 
 func (vm *VM) ensureGlobalCell(index int) *object.Cell {
-	return ensureCell(&vm.globals[index])
+	globals := vm.currentGlobals()
+	return ensureCell(&globals[index])
+}
+
+func (vm *VM) executeMakeEnv(numExports int) error {
+	cells := make(map[string]*object.Cell, numExports)
+	constants := make(map[string]bool, numExports)
+
+	for i := 0; i < numExports; i++ {
+		flag := vm.pop()
+		cellObj := vm.pop()
+		nameObj := vm.pop()
+
+		name, ok := nameObj.(*object.String)
+		if !ok {
+			return fmt.Errorf("env export name must be a string")
+		}
+		cell, ok := cellObj.(*object.Cell)
+		if !ok {
+			return fmt.Errorf("env export %s is not a live binding", name.Value)
+		}
+		cells[name.Value] = cell
+		if flag == True {
+			constants[name.Value] = true
+		}
+	}
+
+	return vm.push(object.NewEnvFromCells(cells, constants))
+}
+
+func (vm *VM) executeMember() error {
+	nameObj := vm.pop()
+	left := vm.pop()
+
+	name, ok := nameObj.(*object.String)
+	if !ok {
+		return fmt.Errorf("member name must be a string")
+	}
+
+	envObj, ok := left.(*object.Env)
+	if !ok {
+		return fmt.Errorf("member access not supported on %s", left.Type())
+	}
+
+	val, err := envObj.GetMember(name.Value)
+	if err != nil {
+		return err
+	}
+	return vm.push(val)
+}
+
+func (vm *VM) executeSetMember() error {
+	val := vm.pop()
+	nameObj := vm.pop()
+	left := vm.pop()
+
+	name, ok := nameObj.(*object.String)
+	if !ok {
+		return fmt.Errorf("member name must be a string")
+	}
+
+	envObj, ok := left.(*object.Env)
+	if !ok {
+		return fmt.Errorf("member assignment not supported on %s", left.Type())
+	}
+
+	if err := envObj.SetMember(name.Value, val); err != nil {
+		return err
+	}
+	return vm.push(val)
+}
+
+func (vm *VM) executeImport(pageIndex int) error {
+	if pageIndex < 0 || pageIndex >= len(vm.pages) {
+		return fmt.Errorf("unknown import page %d", pageIndex)
+	}
+
+	page := vm.pages[pageIndex]
+	globals := make([]object.Object, GlobalsSize)
+	fn := &object.CompiledFunction{
+		Instructions: page.Instructions,
+		NumLocals:    page.NumLocals,
+	}
+	cl := &object.Closure{Fn: fn, Globals: globals}
+
+	basePointer := vm.sp
+	frame := NewFrame(cl, basePointer)
+	vm.pushFrame(frame)
+	vm.sp = basePointer + page.NumLocals
+
+	if err := vm.runFrames(vm.framesIndex); err != nil {
+		return err
+	}
+
+	cells := make(map[string]*object.Cell, len(page.Exports))
+	constants := make(map[string]bool, len(page.Exports))
+	for _, exp := range page.Exports {
+		cells[exp.Name] = ensureCell(&globals[exp.Index])
+		if exp.Constant {
+			constants[exp.Name] = true
+		}
+	}
+	vm.imported = object.NewEnvFromCells(cells, constants)
+
+	vm.popFrame()
+	vm.sp = basePointer
+	return nil
+}
+
+func (vm *VM) executeGetExport(constIndex int) error {
+	if vm.imported == nil {
+		return fmt.Errorf("no import exports available")
+	}
+	nameObj := vm.constants[constIndex]
+	name, ok := nameObj.(*object.String)
+	if !ok {
+		return fmt.Errorf("export name must be a string")
+	}
+	val, err := vm.imported.GetMember(name.Value)
+	if err != nil {
+		return err
+	}
+	return vm.push(val)
 }
 
 func (vm *VM) setLocal(frame *Frame, index int, val object.Object) {

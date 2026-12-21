@@ -182,7 +182,11 @@ Integers, floats, and strings become constant-pool objects and `OpConstant <inde
 
 Each literal appends a new pool entry. `1 + 1` stores `Integer 1` twice.
 
-Arrays compile each element, then `OpArray <count>`. Hashes sort keys by `key.String()`, compile key then value for each pair, then `OpHash <2 * pairCount>`. Indexing compiles the left side, the index, then `OpIndex`.
+Arrays compile each element, then `OpArray <count>`. Hashes sort keys by `key.String()`, compile key then value for each pair, then `OpHash <2 * pairCount>`. Indexing compiles the left side, the index, then `OpIndex`. Member reads compile the object, the member name, then `OpMember`.
+
+`env({...})` compiles as a nested zero-argument function so the body can capture outer locals. After the body runs, the compiler emits each exported name, its live cell, and a const flag, then `OpMakeEnv`. The VM calls that function immediately and leaves the namespace on the stack.
+
+`import` compiles each literal path to a [`Page`](../internal/compiler/bytecode.go) with its own instruction stream and export list. The importer emits `OpImport` and then `OpGetExport` plus a store for each lifted name.
 
 ### Operators
 
@@ -228,6 +232,9 @@ len([]);
 | [`BlockStatement`](../ast/block_statement.go) | Compile each inner statement in order |
 | [`ForStatement`](../ast/for_statement.go) | See [loops](#loops) |
 | [`BreakStatement`](../ast/break_statement.go) / [`ContinueStatement`](../ast/continue_statement.go) | Forward `OpJump` recorded on the current `loopContext` |
+| [`ExportStatement`](../ast/export_statement.go) | Bind like `let` / `const` and record the name as a module export |
+| [`ImportStatement`](../ast/import_statement.go) | Compile each file to a page, `OpImport`, then lift exports into current slots |
+| [`MemberAssignStatement`](../ast/member_assign_statement.go) | Compile object, name, and value, then `OpSetMember` |
 
 Top-level `let x = 1; x = 2; x;` compiles to:
 
@@ -497,7 +504,7 @@ type Bytecode struct {
 }
 ```
 
-`Save` writes three gob values in order: instructions, constants, `NumLocals`. `Load` reads the same three. If an older file ends after constants, `Load` treats a trailing EOF as `NumLocals = 0`. Object types that gob must see are registered in [`object.init`](../internal/object/object.go).
+`Save` writes four gob values in order: instructions, constants, `NumLocals`, and imported `Pages`. `Load` reads the same values. If an older file ends after constants, `Load` treats a trailing EOF as `NumLocals = 0` and no pages. Object types that gob must see are registered in [`object.init`](../internal/object/object.go).
 
 The CLI writes `.boqc` next to the source unless `-o` is set. See the project [README](../README.md) for the driver flags.
 
@@ -549,6 +556,11 @@ Opcode numbers are `iota` values from [`internal/code/code.go`](../internal/code
 | 39 | `0x27` | `OpGetGlobalCell` | `uint16` index | yes | Push the global cell for closure capture |
 | 40 | `0x28` | `OpGetLocalCell` | `uint8` index | yes | Push the local cell for closure capture |
 | 41 | `0x29` | `OpGetFreeCell` | `uint8` index | yes | Push the free cell for nested capture |
+| 42 | `0x2a` | `OpMakeEnv` | `uint16` export count | yes | Pop name/cell/const triples into an `Env` |
+| 43 | `0x2b` | `OpMember` | — | yes | Pop member name, pop env, push member |
+| 44 | `0x2c` | `OpSetMember` | — | yes | Pop value, name, and env; write member |
+| 45 | `0x2d` | `OpImport` | `uint16` page index | yes | Run an imported page and keep its exports |
+| 46 | `0x2e` | `OpGetExport` | `uint16` name constant | yes | Push a value from the last import |
 
 `&&` and `||` currently compile to the coerce-jump sequences above. The VM still executes `OpAnd` and `OpOr` if those bytes appear in a chunk.
 
@@ -561,6 +573,9 @@ Operand meanings at a glance:
 | `OpGetGlobal`, `OpSetGlobal`, `OpGetGlobalCell` | index | Slot in the VM globals array |
 | `OpGetLocal`, `OpSetLocal`, `OpGetLocalCell` | index | Slot in the current frame, parameters first |
 | `OpGetFree`, `OpSetFree`, `OpGetFreeCell` | index | Slot in `closure.Free` |
+| `OpMakeEnv` | count | Number of exported name/cell/const triples |
+| `OpImport` | page index | Slot in `Bytecode.Pages` |
+| `OpGetExport` | name constant | Export name from the last `OpImport` |
 | `OpGetBuiltin` | index | Slot in `object.Builtins` |
 | `OpArray` | count | Elements already on the stack |
 | `OpHash` | count | Stack slots, two per pair |

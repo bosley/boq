@@ -271,6 +271,13 @@ func (l *Lexer) NextToken() token.Token {
 		t = newToken(token.LeftBracket, l.line, l.char)
 	case ']':
 		t = newToken(token.RightBracket, l.line, l.char)
+	case '.':
+		if isInteger(l.peek()) {
+			t.Type, t.Literal = l.readNumber()
+			t.Line = l.line
+			return t
+		}
+		t = newToken(token.Period, l.line, l.char)
 	case '"':
 		t.Type = token.String
 		t.Literal = l.readString()

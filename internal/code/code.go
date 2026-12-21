@@ -128,6 +128,13 @@ const (
 	OpGetGlobalCell
 	OpGetLocalCell
 	OpGetFreeCell
+
+	// Named scopes, members, and imports
+	OpMakeEnv
+	OpMember
+	OpSetMember
+	OpImport
+	OpGetExport
 )
 
 // Definition for an opcode. Name helps to make an Opcode readable and OperandWidths
@@ -185,6 +192,11 @@ var definitions = map[Opcode]*Definition{
 	OpGetGlobalCell:       {"OpGetGlobalCell", []int{2}},
 	OpGetLocalCell:        {"OpGetLocalCell", []int{1}},
 	OpGetFreeCell:         {"OpGetFreeCell", []int{1}},
+	OpMakeEnv:             {"OpMakeEnv", []int{2}},
+	OpMember:              {"OpMember", []int{}},
+	OpSetMember:           {"OpSetMember", []int{}},
+	OpImport:              {"OpImport", []int{2}},
+	OpGetExport:           {"OpGetExport", []int{2}},
 }
 
 // Lookup finds a definition by opcode. It returns it if it is found otherwise returns an error

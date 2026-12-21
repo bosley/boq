@@ -1327,3 +1327,158 @@ func testConstStatement(t *testing.T, stmt ast.Statement, name string) bool {
 
 	return true
 }
+
+func TestEnvLiteralParsing(t *testing.T) {
+	input := `let myObject = env({
+  let a = 3;
+  export myFunc = func() { a };
+});`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+	}
+
+	letStmt, ok := program.Statements[0].(*ast.LetStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.LetStatement. Got: %T", program.Statements[0])
+	}
+
+	envLit, ok := letStmt.Value.(*ast.EnvLiteral)
+	if !ok {
+		t.Fatalf("let value is not *ast.EnvLiteral. Got: %T", letStmt.Value)
+	}
+
+	if len(envLit.Body.Statements) != 2 {
+		t.Fatalf("env body does not contain 2 statements. Got: %d", len(envLit.Body.Statements))
+	}
+
+	if _, ok := envLit.Body.Statements[0].(*ast.LetStatement); !ok {
+		t.Fatalf("first env statement is not *ast.LetStatement. Got: %T", envLit.Body.Statements[0])
+	}
+
+	exportStmt, ok := envLit.Body.Statements[1].(*ast.ExportStatement)
+	if !ok {
+		t.Fatalf("second env statement is not *ast.ExportStatement. Got: %T", envLit.Body.Statements[1])
+	}
+	if exportStmt.Name.Value != "myFunc" {
+		t.Fatalf("export name wrong. Got: %s", exportStmt.Name.Value)
+	}
+	if exportStmt.Constant {
+		t.Fatal("expected mutable export")
+	}
+}
+
+func TestExportStatements(t *testing.T) {
+	tests := []struct {
+		input        string
+		expectedName string
+		constant     bool
+	}{
+		{`export name = "boq";`, "name", false},
+		{`export const PI = 3;`, "PI", true},
+	}
+
+	for _, tt := range tests {
+		l := lexer.New(tt.input)
+		p := New(l)
+		program := p.ParseProgram()
+		checkParserErrors(t, p)
+
+		if len(program.Statements) != 1 {
+			t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+		}
+
+		stmt, ok := program.Statements[0].(*ast.ExportStatement)
+		if !ok {
+			t.Fatalf("stmt is not *ast.ExportStatement. Got: %T", program.Statements[0])
+		}
+		if stmt.Name.Value != tt.expectedName {
+			t.Fatalf("export name wrong. Expected %s, got %s", tt.expectedName, stmt.Name.Value)
+		}
+		if stmt.Constant != tt.constant {
+			t.Fatalf("export constant flag wrong. Expected %t, got %t", tt.constant, stmt.Constant)
+		}
+	}
+}
+
+func TestImportStatementParsing(t *testing.T) {
+	input := `import("some_file.boq", "other.boq");`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+	}
+
+	stmt, ok := program.Statements[0].(*ast.ImportStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.ImportStatement. Got: %T", program.Statements[0])
+	}
+	if len(stmt.Paths) != 2 {
+		t.Fatalf("expected 2 import paths, got %d", len(stmt.Paths))
+	}
+	if stmt.Paths[0].Value != "some_file.boq" || stmt.Paths[1].Value != "other.boq" {
+		t.Fatalf("import paths wrong: %q, %q", stmt.Paths[0].Value, stmt.Paths[1].Value)
+	}
+}
+
+func TestImportNotValidOnAssignment(t *testing.T) {
+	l := lexer.New(`let x = import("some_file.boq");`)
+	p := New(l)
+	p.ParseProgram()
+	if len(p.Errors()) == 0 {
+		t.Fatal("expected parse error for import used as an expression")
+	}
+}
+
+func TestMemberExpressionParsing(t *testing.T) {
+	input := `myObject.setName("josh");`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	stmt, ok := program.Statements[0].(*ast.ExpressionStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.ExpressionStatement. Got: %T", program.Statements[0])
+	}
+
+	call, ok := stmt.Expression.(*ast.CallExpression)
+	if !ok {
+		t.Fatalf("expression is not *ast.CallExpression. Got: %T", stmt.Expression)
+	}
+
+	member, ok := call.Function.(*ast.MemberExpression)
+	if !ok {
+		t.Fatalf("call function is not *ast.MemberExpression. Got: %T", call.Function)
+	}
+	if member.Member.Value != "setName" {
+		t.Fatalf("member name wrong. Got: %s", member.Member.Value)
+	}
+}
+
+func TestMemberAssignParsing(t *testing.T) {
+	input := `myObject.somethingElse = "changed";`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	stmt, ok := program.Statements[0].(*ast.MemberAssignStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.MemberAssignStatement. Got: %T", program.Statements[0])
+	}
+	if stmt.Member.Value != "somethingElse" {
+		t.Fatalf("member name wrong. Got: %s", stmt.Member.Value)
+	}
+}

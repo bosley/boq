@@ -54,6 +54,21 @@ func (e *Environment) Update(name string, val Object) (Object, bool) {
 	return nil, false
 }
 
+// Has reports whether name is bound in this environment, ignoring enclosing ones.
+func (e *Environment) Has(name string) bool {
+	_, ok := e.store[name]
+	return ok
+}
+
+// Names returns the bindings defined in this environment, ignoring enclosing ones.
+func (e *Environment) Names() []string {
+	names := make([]string, 0, len(e.store))
+	for name := range e.store {
+		names = append(names, name)
+	}
+	return names
+}
+
 // NewEnvironment creates and returns a pointer to an Environment
 func NewEnvironment() *Environment {
 	s := make(map[string]Object)

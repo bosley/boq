@@ -24,7 +24,7 @@ const (
 	Mod         // %
 	Prefix      // -x or !x
 	Call        // myFunction(x)
-	Index       // array[index], hash[key]
+	Index       // array[index], hash[key], object.member
 )
 
 // Define operator precedence table
@@ -44,6 +44,7 @@ var precedences = map[token.Type]int{
 	token.Or:           Logical,
 	token.LeftParen:    Call,
 	token.LeftBracket:  Index,
+	token.Period:       Index,
 }
 
 type (
@@ -99,6 +100,7 @@ func New(l *lexer.Lexer) *Parser {
 	p.registerPrefix(token.String, p.parseStringLiteral)
 	p.registerPrefix(token.LeftBracket, p.parseArrayLiteral)
 	p.registerPrefix(token.LeftBrace, p.parseHashLiteral)
+	p.registerPrefix(token.Env, p.parseEnvLiteral)
 
 	// Register all of our infix parse funcs
 	p.registerInfix(token.Plus, p.parseInfixExpression)
@@ -114,6 +116,7 @@ func New(l *lexer.Lexer) *Parser {
 	p.registerInfix(token.GreaterEqual, p.parseInfixExpression)
 	p.registerInfix(token.LeftParen, p.parseCallExpression)
 	p.registerInfix(token.LeftBracket, p.parseIndexExpr)
+	p.registerInfix(token.Period, p.parseMemberExpr)
 	p.registerInfix(token.And, p.parseInfixExpression)
 	p.registerInfix(token.Or, p.parseInfixExpression)
 
@@ -159,6 +162,10 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseContinueStatement()
 	case token.For:
 		return p.parseForStatement()
+	case token.Export:
+		return p.parseExportStatement()
+	case token.Import:
+		return p.parseImportStatement()
 	case token.Identifier:
 		if p.peekTokenTypeIs(token.Equal) {
 			return p.parseAssignStatement()
@@ -417,15 +424,153 @@ func (p *Parser) parseForStatement() *ast.ForStatement {
 	return stmt
 }
 
-func (p *Parser) parseExprStatement() *ast.ExpressionStatement {
-	stmt := &ast.ExpressionStatement{Token: p.currentToken}
-	stmt.Expression = p.parseExpr(Lowest)
+func (p *Parser) parseExprStatement() ast.Statement {
+	stmtToken := p.currentToken
+	expr := p.parseExpr(Lowest)
+
+	if p.peekTokenTypeIs(token.Equal) {
+		member, ok := expr.(*ast.MemberExpression)
+		if !ok {
+			msg := fmt.Sprintf("Line %d: Invalid assignment target", stmtToken.Line)
+			p.errors = append(p.errors, msg)
+			return nil
+		}
+
+		p.nextToken()
+		p.nextToken()
+
+		stmt := &ast.MemberAssignStatement{
+			Token:  member.Token,
+			Object: member.Object,
+			Member: member.Member,
+			Value:  p.parseExpr(Lowest),
+		}
+
+		if p.peekTokenTypeIs(token.Semicolon) {
+			p.nextToken()
+		}
+
+		return stmt
+	}
+
+	stmt := &ast.ExpressionStatement{Token: stmtToken, Expression: expr}
 
 	if p.peekTokenTypeIs(token.Semicolon) {
 		p.nextToken()
 	}
 
 	return stmt
+}
+
+func (p *Parser) parseExportStatement() *ast.ExportStatement {
+	stmt := &ast.ExportStatement{Token: p.currentToken}
+
+	if p.peekTokenTypeIs(token.Const) {
+		p.nextToken()
+		stmt.Constant = true
+	}
+
+	if !p.expectPeekType(token.Identifier) {
+		return nil
+	}
+
+	stmt.Name = &ast.Identifier{
+		Token: p.currentToken,
+		Value: p.currentToken.Literal,
+	}
+
+	if !p.expectPeekType(token.Equal) {
+		return nil
+	}
+
+	p.nextToken()
+	stmt.Value = p.parseExpr(Lowest)
+
+	if fl, ok := stmt.Value.(*ast.FunctionLiteral); ok {
+		fl.Name = stmt.Name.Value
+	}
+
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+
+	return stmt
+}
+
+func (p *Parser) parseImportStatement() *ast.ImportStatement {
+	stmt := &ast.ImportStatement{Token: p.currentToken}
+
+	if !p.expectPeekType(token.LeftParen) {
+		return nil
+	}
+
+	if p.peekTokenTypeIs(token.RightParen) {
+		msg := fmt.Sprintf("Line %d: import requires at least one string literal path", p.currentToken.Line)
+		p.errors = append(p.errors, msg)
+		return nil
+	}
+
+	for {
+		if !p.expectPeekType(token.String) {
+			return nil
+		}
+
+		stmt.Paths = append(stmt.Paths, &ast.StringLiteral{
+			Token: p.currentToken,
+			Value: p.currentToken.Literal,
+		})
+
+		if p.peekTokenTypeIs(token.Comma) {
+			p.nextToken()
+			continue
+		}
+		break
+	}
+
+	if !p.expectPeekType(token.RightParen) {
+		return nil
+	}
+
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+
+	return stmt
+}
+
+func (p *Parser) parseEnvLiteral() ast.Expression {
+	lit := &ast.EnvLiteral{Token: p.currentToken}
+
+	if !p.expectPeekType(token.LeftParen) {
+		return nil
+	}
+
+	if !p.expectPeekType(token.LeftBrace) {
+		return nil
+	}
+
+	lit.Body = p.parseBlockStatement()
+
+	if !p.expectPeekType(token.RightParen) {
+		return nil
+	}
+
+	return lit
+}
+
+func (p *Parser) parseMemberExpr(left ast.Expression) ast.Expression {
+	expr := &ast.MemberExpression{Token: p.currentToken, Object: left}
+
+	if !p.expectPeekType(token.Identifier) {
+		return nil
+	}
+
+	expr.Member = &ast.Identifier{
+		Token: p.currentToken,
+		Value: p.currentToken.Literal,
+	}
+
+	return expr
 }
 
 func (p *Parser) parseExpr(precedence int) ast.Expression {

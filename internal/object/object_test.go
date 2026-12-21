@@ -503,3 +503,38 @@ func TestJoin(t *testing.T) {
 		t.Errorf("split builtin returned wrong result. Expected: My name is brad. Got: %s", joinBuiltin.Fn(array, joinOn).Inspect())
 	}
 }
+
+func TestEnvMembers(t *testing.T) {
+	cell := &Cell{Value: &String{Value: "boq"}}
+	env := NewEnvFromCells(
+		map[string]*Cell{"name": cell},
+		map[string]bool{},
+	)
+
+	got, err := env.GetMember("name")
+	if err != nil {
+		t.Fatalf("GetMember: %s", err)
+	}
+	if got.Inspect() != "boq" {
+		t.Fatalf("GetMember value = %s, want boq", got.Inspect())
+	}
+
+	if err := env.SetMember("name", &String{Value: "josh"}); err != nil {
+		t.Fatalf("SetMember: %s", err)
+	}
+	if cell.Value.Inspect() != "josh" {
+		t.Fatalf("live cell not updated, got %s", cell.Value.Inspect())
+	}
+
+	if _, err := env.GetMember("secret"); err == nil {
+		t.Fatal("expected error reading private member")
+	}
+
+	constEnv := NewEnvFromCells(
+		map[string]*Cell{"PI": {Value: &Integer{Value: 3}}},
+		map[string]bool{"PI": true},
+	)
+	if err := constEnv.SetMember("PI", &Integer{Value: 4}); err == nil {
+		t.Fatal("expected error assigning const member")
+	}
+}

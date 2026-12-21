@@ -10,12 +10,27 @@ import (
 	"github.com/bosley/boq/internal/object"
 )
 
+// Export describes a name published by a compiled module page.
+type Export struct {
+	Name     string
+	Index    int
+	Constant bool
+}
+
+// Page is a compiled imported file with its own instruction stream and exports.
+type Page struct {
+	Instructions code.Instructions
+	NumLocals    int
+	Exports      []Export
+}
+
 // Bytecode contains the Instructions our Compiler generated and the Constants the
 // Compiler evaluated
 type Bytecode struct {
 	Instructions code.Instructions
 	Constants    []object.Object
 	NumLocals    int
+	Pages        []Page
 }
 
 // Save writes the bytecode (Instructions and Constants) to a file
@@ -39,6 +54,10 @@ func (b *Bytecode) Save(filename string) error {
 
 	if err := encoder.Encode(b.NumLocals); err != nil {
 		return fmt.Errorf("failed to encode locals: %w", err)
+	}
+
+	if err := encoder.Encode(b.Pages); err != nil {
+		return fmt.Errorf("failed to encode pages: %w", err)
 	}
 
 	return nil
@@ -76,6 +95,15 @@ func (b *Bytecode) Load(filename string) error {
 		numLocals = 0
 	}
 	b.NumLocals = numLocals
+
+	var pages []Page
+	if err := decoder.Decode(&pages); err != nil {
+		if err != io.EOF {
+			return fmt.Errorf("failed to decode pages: %w", err)
+		}
+		pages = nil
+	}
+	b.Pages = pages
 
 	return nil
 }

@@ -17,7 +17,7 @@ This tree started from the MIT-licensed [monkey implementation by Bradford Hamil
 
 ## What Boq is
 
-Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`.
+Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`.
 
 The default engine is the bytecode VM. The CLI compiles `.boq` source, can write `.boqc` bytecode files, and can load those files back into the VM. The REPL compiles each line and runs it on the VM, keeping globals and the compiler symbol table across lines.
 
@@ -110,13 +110,14 @@ flowchart TB
 | [`token.Token`](../token/token.go) | Lexeme type, literal, and line |
 | [`ast.RootNode`](../ast/ast.go) | Program: a list of statements |
 | [`compiler.SymbolTable`](../internal/compiler/symbol_table.go) | Global, local, builtin, free, and block names |
-| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, and `NumLocals` |
+| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, `NumLocals`, and imported pages |
 | [`code.Instructions`](../internal/code/code.go) | Byte opcodes and operands |
 | [`object.CompiledFunction`](../internal/object/compiled_function.go) | Function body as bytecode |
 | [`object.Closure`](../internal/object/closure.go) | Compiled function plus captured free values |
 | [`object.Cell`](../internal/object/cell.go) | Heap box so assignment is visible through a closure |
 | [`object.Function`](../internal/object/function.go) | Evaluator function: parameters, body, environment |
 | [`object.Environment`](../internal/object/environment.go) | Evaluator name store, including `const` |
+| [`object.Env`](../internal/object/env.go) | Named scope with live exported members |
 | [`vm.Frame`](../internal/vm/frame.go) | Call frame: closure, instruction pointer, stack base |
 | [`object.Object`](../internal/object/object.go) | Runtime value interface: `Type()` and `Inspect()` |
 

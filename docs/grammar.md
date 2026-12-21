@@ -35,6 +35,8 @@ flowchart TD
   stmt -->|break| brS[BreakStatement]
   stmt -->|continue| contS[ContinueStatement]
   stmt -->|for| forS[ForStatement]
+  stmt -->|export| expS[ExportStatement]
+  stmt -->|import| impS[ImportStatement]
   stmt -->|identifier followed by =| asgS[AssignStatement]
   stmt -->|anything else| exprS[ExpressionStatement]
   exprS --> expr[parseExpr]
@@ -66,6 +68,9 @@ The grammar consumes the token types below. How those tokens are scanned is in [
 | `for` | `FOR` | Loop statement |
 | `break` | `BREAK` | Loop exit statement |
 | `continue` | `CONTINUE` | Loop skip statement |
+| `env` | `ENV` | Inline named-scope expression |
+| `export` | `EXPORT` | Publish a binding from a file or `env` body |
+| `import` | `IMPORT` | Load files and lift their exports |
 
 Any other letter-run is an `IDENTIFIER`. Names such as `print`, `null`, `while`, and `has_attribute?` are identifiers.
 
@@ -82,6 +87,7 @@ Any other letter-run is an `IDENTIFIER`. Names such as `print`, `null`, `while`,
 | `(` `)` | delimiters | Grouping, calls, `if` / `for` / `func` headers |
 | `{` `}` | delimiters | Blocks and hash literals |
 | `[` `]` | delimiters | Arrays and index expressions |
+| `.` | delimiter | Member access on an `env` namespace |
 | `,` | `,` | Separators |
 | `:` | `:` | Hash pair separator |
 | `;` | `;` | Optional statement terminator; required after a `for` initializer and condition |
@@ -144,6 +150,9 @@ Statements occupy program and block positions. Expressions produce values and ap
 | `break` | Statement | [`BreakStatement`](../ast/break_statement.go) | Optional |
 | `continue` | Statement | [`ContinueStatement`](../ast/continue_statement.go) | Optional |
 | `for (init; cond; post) { ... }` | Statement | [`ForStatement`](../ast/for_statement.go) | Header semicolons required |
+| `export name = expr` / `export const name = expr` | Statement | [`ExportStatement`](../ast/export_statement.go) | Optional |
+| `import("a.boq")` | Statement | [`ImportStatement`](../ast/import_statement.go) | Optional |
+| `expr.name = value` | Statement | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Optional |
 | any expression | Statement | [`ExpressionStatement`](../ast/expression_statement.go) | Optional |
 | `if (cond) { ... }` | Expression | [`IfExpression`](../ast/if_expression.go) | As part of a surrounding statement |
 | `func(...) { ... }` | Expression | [`FunctionLiteral`](../ast/function_literal.go) | As part of a surrounding statement |
@@ -208,6 +217,7 @@ An expression is a prefix form followed by zero or more infix operators. Prefix 
 | `(` | `parseGroupedExpression` | inner expression, grouping discarded |
 | `if` | `parseIfExpression` | [`IfExpression`](../ast/if_expression.go) |
 | `func` | `parseFunctionLiteral` | [`FunctionLiteral`](../ast/function_literal.go) |
+| `env` | `parseEnvLiteral` | [`EnvLiteral`](../ast/env_literal.go) |
 | string | `parseStringLiteral` | [`StringLiteral`](../ast/string_literal.go) |
 | `[` | `parseArrayLiteral` | [`ArrayLiteral`](../ast/array_literal.go) |
 | `{` | `parseHashLiteral` | [`HashLiteral`](../ast/hash_literal.go) |
@@ -219,6 +229,7 @@ Infix forms:
 | `+` `-` `*` `/` `%` `==` `!=` `<` `>` `<=` `>=` `&&` `\|\|` | `parseInfixExpression` | [`InfixExpression`](../ast/infix_expression.go) |
 | `(` | `parseCallExpression` | [`CallExpression`](../ast/call_expression.go) |
 | `[` | `parseIndexExpr` | [`IndexExpression`](../ast/index_expression.go) |
+| `.` | `parseMemberExpr` | [`MemberExpression`](../ast/member_expression.go) |
 
 Postfix `++` and `--` attach only while parsing an identifier. If the peek token is `++` or `--`, [`parseIdentifier`](../parser/parser.go) consumes it and returns a [`PostfixExpression`](../ast/postfix_expression.go) whose token is the identifier.
 
@@ -244,7 +255,7 @@ Precedence constants and the operator table live at the top of [`parser/parser.g
 
 | Level | Operators | Associativity | AST |
 |------:|-----------|---------------|-----|
-| 10 | `[` index | Left | [`IndexExpression`](../ast/index_expression.go) |
+| 10 | `[` index, `.` member | Left | [`IndexExpression`](../ast/index_expression.go), [`MemberExpression`](../ast/member_expression.go) |
 | 9 | `(` call | Left | [`CallExpression`](../ast/call_expression.go) |
 | 8 | prefix `!` `-` | Right, via `parseExpr(Prefix)` | [`PrefixExpression`](../ast/prefix_expression.go) |
 | 7 | `%` | Left | [`InfixExpression`](../ast/infix_expression.go) |
@@ -592,6 +603,9 @@ statement        = let_stmt
                  | break_stmt
                  | continue_stmt
                  | for_stmt
+                 | export_stmt
+                 | import_stmt
+                 | member_assign
                  | expr_stmt ;
 
 let_stmt         = "let" identifier "=" expression [ ";" ] ;
@@ -606,6 +620,9 @@ for_stmt         = "for" "(" for_init ";" expression ";" for_post ")" block ;
 for_init         = ( "let" identifier "=" expression
                    | identifier "=" expression ) ;
 for_post         = ( identifier "=" expression | expression ) [ ";" ] ;
+export_stmt      = "export" [ "const" ] identifier "=" expression [ ";" ] ;
+import_stmt      = "import" "(" string { "," string } ")" [ ";" ] ;
+member_assign    = expression "." identifier "=" expression [ ";" ] ;
 
 block            = "{" { statement } "}" ;
 
@@ -617,6 +634,7 @@ prefix           = postfix_or_ident
                  | "(" expression ")"
                  | if_expr
                  | func_lit
+                 | env_lit
                  | array_lit
                  | hash_lit ;
 
@@ -624,7 +642,8 @@ postfix_or_ident = identifier [ "++" | "--" ] ;
 
 infix            = infix_op expression
                  | "(" [ arg_list ] ")"
-                 | "[" expression "]" ;
+                 | "[" expression "]"
+                 | "." identifier ;
 
 infix_op         = "||" | "&&"
                  | "==" | "!="
@@ -635,6 +654,7 @@ infix_op         = "||" | "&&"
 
 if_expr          = "if" "(" expression ")" block [ "else" block ] ;
 func_lit         = "func" "(" [ param_list ] ")" block ;
+env_lit          = "env" "(" block ")" ;
 param_list       = identifier { "," identifier } ;
 arg_list         = expression { "," expression } ;
 array_lit        = "[" [ arg_list ] "]" ;
@@ -681,6 +701,11 @@ Every node implements [`Node`](../ast/ast.go). Statements implement `Statement`.
 | `ArrayLiteral` | Expression | [`ast/array_literal.go`](../ast/array_literal.go) | `[...]` |
 | `HashLiteral` | Expression | [`ast/hash_literal.go`](../ast/hash_literal.go) | `{ key: value, ... }` |
 | `IndexExpression` | Expression | [`ast/index_expression.go`](../ast/index_expression.go) | `expr[expr]` |
+| `ExportStatement` | Statement | [`ast/export_statement.go`](../ast/export_statement.go) | `export name = expr` |
+| `ImportStatement` | Statement | [`ast/import_statement.go`](../ast/import_statement.go) | `import("file.boq")` |
+| `MemberAssignStatement` | Statement | [`ast/member_assign_statement.go`](../ast/member_assign_statement.go) | `expr.name = value` |
+| `EnvLiteral` | Expression | [`ast/env_literal.go`](../ast/env_literal.go) | `env({ ... })` |
+| `MemberExpression` | Expression | [`ast/member_expression.go`](../ast/member_expression.go) | `expr.name` |
 
 ```mermaid
 flowchart TD
@@ -809,7 +834,9 @@ These notes record what the current parser accepts and which nearby spellings fa
 | `&&` and `\|\|` | Same precedence, left-associative: `a \|\| b && c` is `(a \|\| b) && c` |
 | Postfix | Operand is an identifier: `x++` parses. `(x)++` and `arr[0]++` produce parse errors |
 | `else if` | Parse error. Nested branching uses `else { if (...) { ... } }` |
-| `{` at expression start | Hash literal. Blocks appear as `if` / `func` / `for` bodies |
+| `{` at expression start | Hash literal. Blocks appear as `if` / `func` / `for` bodies and `env({ ... })` |
+| `import` | Statement only. Paths are string literals. `let x = import("file.boq")` is a parse error |
+| `.` | Member access on `env` namespaces. `.5` remains a float |
 | Trailing commas | Accepted in hashes. Arrays, calls, and parameter lists treat a trailing comma as a parse error |
 | Semicolons | Optional after statements. Required after a `for` initializer and condition. A lone `;` errors |
 | Assignment | Statement on a bare identifier. The infix table lists arithmetic, comparison, logical, call, and index operators |

@@ -2,6 +2,7 @@ package origin
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/compiler"
@@ -54,7 +55,7 @@ func (x *fileOrigin) Bytecode() compiler.Bytecode {
 	if a == nil || len(x.errors) > 0 {
 		return compiler.Bytecode{}
 	}
-	c := compiler.New()
+	c := compiler.NewWithDir(filepath.Dir(x.path))
 	e := c.Compile(a)
 	if e != nil {
 		x.errors = append(x.errors, e.Error())

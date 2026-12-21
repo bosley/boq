@@ -212,8 +212,8 @@ Keyword lookup is exact and case-sensitive: `Let` is an identifier.
 | `5`, `10`, `010` | `INTEGER` | One or more decimal digits |
 | `3.14`, `0.5`, `5.0` | `FLOAT` | Digits, `.`, then at least one digit after the dot |
 | `.5` | `FLOAT` | Leading dot is accepted when the next rune is a digit |
-| `5.` | `INTEGER` `5`, then `ILLEGAL` `.` | A trailing dot stays outside the number |
-| `.` | `ILLEGAL` | A lone dot |
+| `5.` | `INTEGER` `5`, then `PERIOD` `.` | A trailing dot stays outside the number |
+| `.` | `PERIOD` | Member access, unless the next rune is a digit |
 | `1e2` | `INTEGER` `1`, identifier `e`, integer `2` | Scientific notation is scanned as separate tokens |
 
 The lexer stores the original spelling in `Literal`. Conversion to `int64` or `float64` happens later in the parser.
@@ -297,6 +297,7 @@ Types and spellings come from [`token/token.go`](../token/token.go). `Token.Type
 | `RightBrace` | `}` |
 | `LeftBracket` | `[` |
 | `RightBracket` | `]` |
+| `Period` | `.` |
 
 ### Keywords
 
@@ -313,6 +314,9 @@ Types and spellings come from [`token/token.go`](../token/token.go). `Token.Type
 | `for` | `For` | `FOR` |
 | `break` | `Break` | `BREAK` |
 | `continue` | `Continue` | `CONTINUE` |
+| `env` | `Env` | `ENV` |
+| `export` | `Export` | `EXPORT` |
+| `import` | `Import` | `IMPORT` |
 
 ## Parser
 
@@ -388,9 +392,11 @@ sequenceDiagram
 | `BREAK` | none | `parseBreakStatement` | `BreakStatement` |
 | `CONTINUE` | none | `parseContinueStatement` | `ContinueStatement` |
 | `FOR` | next must be `(` | `parseForStatement` | `ForStatement` |
+| `EXPORT` | next is identifier or `const` | `parseExportStatement` | `ExportStatement` |
+| `IMPORT` | next must be `(` | `parseImportStatement` | `ImportStatement` |
 | `IDENTIFIER` | peek is `=` | `parseAssignStatement` | `AssignStatement` |
-| `IDENTIFIER` | peek is anything else | `parseExprStatement` | `ExpressionStatement` |
-| any other token | none | `parseExprStatement` | `ExpressionStatement` |
+| `IDENTIFIER` | peek is anything else | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
+| any other token | none | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
 
 Assignment is a statement of the form `name = value`. The parser recognizes it when the current token is an identifier and the peek token is `=`. `x == 2` parses as an infix expression statement. Index assignment such as `a[0] = 1` parses as an index expression followed by a separate `=` token.
 
@@ -552,6 +558,9 @@ flowchart TD
 | `ForStatement` | [`ast/for_statement.go`](../ast/for_statement.go) | `Token`, `Init Statement`, `Condition Expression`, `Post Statement`, `Body *BlockStatement` |
 | `BreakStatement` | [`ast/break_statement.go`](../ast/break_statement.go) | `Token` |
 | `ContinueStatement` | [`ast/continue_statement.go`](../ast/continue_statement.go) | `Token` |
+| `ExportStatement` | [`ast/export_statement.go`](../ast/export_statement.go) | `Token`, `Name`, `Value`, `Constant` |
+| `ImportStatement` | [`ast/import_statement.go`](../ast/import_statement.go) | `Token`, `Paths []*StringLiteral` |
+| `MemberAssignStatement` | [`ast/member_assign_statement.go`](../ast/member_assign_statement.go) | `Token`, `Object`, `Member`, `Value` |
 
 ### Expression nodes
 
@@ -571,6 +580,8 @@ flowchart TD
 | `CallExpression` | [`ast/call_expression.go`](../ast/call_expression.go) | `Token` (`(`), `Function Expression`, `Arguments []Expression` |
 | `ArrayLiteral` | [`ast/array_literal.go`](../ast/array_literal.go) | `Token` (`[`), `Elements []Expression` |
 | `IndexExpression` | [`ast/index_expression.go`](../ast/index_expression.go) | `Token` (`[`), `Left Expression`, `Index Expression` |
+| `EnvLiteral` | [`ast/env_literal.go`](../ast/env_literal.go) | `Token`, `Body *BlockStatement` |
+| `MemberExpression` | [`ast/member_expression.go`](../ast/member_expression.go) | `Token` (`.`), `Object`, `Member *Identifier` |
 | `HashLiteral` | [`ast/hash_literal.go`](../ast/hash_literal.go) | `Token` (`{`), `Pairs map[Expression]Expression` |
 
 Hash `String()` sorts pair renderings so tests stay stable. Keys may be any expression, including integers and nested hashes.

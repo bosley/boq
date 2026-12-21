@@ -65,6 +65,7 @@ print(greeting);
 - `const` declares a name that cannot be reassigned
 - `name = value` assigns to an existing `let` binding
 - `let` and `const` inside `if` and `for` blocks stay in those blocks
+- `export` publishes a name from a file or `env` body; `export const` publishes a constant
 
 ### Values
 
@@ -88,6 +89,7 @@ Identifiers may use letters, `_`, and `?`, for example `has_attribute?`.
 - prefix: `-x`, `!x`
 - postfix: `++`, `--` (these produce a value, so `print(x++)` works)
 - index: `array[0]`, `hash["name"]`
+- member: `obj.name`
 - call: `add(1, 2)`
 
 ### Control flow
@@ -133,11 +135,39 @@ for (let i = 0; i < 3; i++) {
 | `split` | Split a string on a separator |
 | `join` | Join an array of strings |
 
+### Named scopes
+
+`env({...})` builds an inline namespace. Names declared with `let` or `const` stay private. `export` publishes a member. The body can read outer names.
+
+```boq
+let prefix = "hi";
+
+let myObject = env({
+  let name = "secret";
+  export setName = func(n) { name = n; };
+  export getName = func() { return name; };
+  export greet = func() { return prefix; };
+});
+
+myObject.setName("josh");
+print(myObject.getName());
+```
+
+`import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. `import` is a statement, so `let x = import("file.boq")` is a parse error.
+
+```boq
+import("some_file.boq");
+myObject.setName("josh");
+```
+
 ## Examples
 
 - [examples/program.boq](examples/program.boq) walks through the current language features
 - [examples/fibonacci.boq](examples/fibonacci.boq) defines recursive Fibonacci; the file itself does not call `print`
 - [examples/bug-1.boq](examples/bug-1.boq) shows closures and a call-arity error
+- [examples/env.boq](examples/env.boq) builds an inline `env` and uses exported members
+- [examples/some_file.boq](examples/some_file.boq) exports a namespace for importers
+- [examples/some_other_file.boq](examples/some_other_file.boq) imports that file and calls a lifted export
 
 ## License
 

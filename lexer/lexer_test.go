@@ -343,6 +343,34 @@ func TestFloatLiterals(t *testing.T) {
 	}
 }
 
+func TestEnvExportImportAndPeriod(t *testing.T) {
+	l := New(`env export import obj.member .5`)
+
+	tests := []struct {
+		expectedType    token.Type
+		expectedLiteral string
+	}{
+		{token.Env, "env"},
+		{token.Export, "export"},
+		{token.Import, "import"},
+		{token.Identifier, "obj"},
+		{token.Period, "."},
+		{token.Identifier, "member"},
+		{token.Float, ".5"},
+		{token.EOF, ""},
+	}
+
+	for i, tt := range tests {
+		tok := l.NextToken()
+		if tok.Type != tt.expectedType {
+			t.Fatalf("tests[%d] - tokentype wrong. Expected: %q, Got: %q", i, tt.expectedType, tok.Type)
+		}
+		if tok.Literal != tt.expectedLiteral {
+			t.Fatalf("tests[%d] - literal wrong. Expected: %q, Got: %q", i, tt.expectedLiteral, tok.Literal)
+		}
+	}
+}
+
 func TestIllegalAmpersandAndPipe(t *testing.T) {
 	l := New("& |")
 

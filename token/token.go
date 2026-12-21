@@ -41,6 +41,7 @@ const (
 	RightBrace   = "}"
 	LeftBracket  = "["
 	RightBracket = "]"
+	Period       = "."
 
 	// Keywords
 	Function = "FUNCTION"
@@ -54,6 +55,9 @@ const (
 	For      = "FOR"
 	Break    = "BREAK"
 	Continue = "CONTINUE"
+	Env      = "ENV"
+	Export   = "EXPORT"
+	Import   = "IMPORT"
 )
 
 // Type is a type alias for a string
@@ -78,6 +82,9 @@ var keywords = map[string]Type{
 	"for":      For,
 	"break":    Break,
 	"continue": Continue,
+	"env":      Env,
+	"export":   Export,
+	"import":   Import,
 }
 
 // LookupIdentifier checks our keywords map for the scanned keyword. If it finds one, then

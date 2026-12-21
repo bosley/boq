@@ -1,0 +1,6 @@
+import("some_file.boq");
+
+myObject.setName("josh");
+print(myObject.getName());
+print(myObject.somethingElse);
+print(myObject.PI);

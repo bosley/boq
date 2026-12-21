@@ -46,6 +46,7 @@ The VM receives a [`compiler.Bytecode`](../internal/compiler/bytecode.go) value:
 | `Instructions` | Byte stream for the main program |
 | `Constants` | Integers, floats, strings, and `CompiledFunction` objects |
 | `NumLocals` | Stack slots reserved for main-frame locals, such as `let` bindings inside a top-level `if` or `for` |
+| `Pages` | Compiled imported files, each with instructions, locals, and exports |
 
 ## How to run a program
 
@@ -69,6 +70,8 @@ if err := machine.Run(); err != nil {
 ```
 
 The REPL in [`internal/repl/repl.go`](../internal/repl/repl.go) keeps one globals slice of length `GlobalsSize` across lines and constructs the machine with `NewWithGlobalsState`. Tests in [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) compile snippets, call `Run`, and inspect `LastPoppedStackElement`.
+
+Imported pages run with their own globals slice. Closures created while a page runs keep that slice, so exported functions still see the page's private globals after the importer resumes.
 
 ## Runtime objects
 
@@ -243,6 +246,11 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpCall` | `uint8` nargs | call TOS callee with nargs values under it | see [calls](#calls-and-closures) |
 | `OpReturnValue` | | pop result, restore caller stack, push result | pop frame |
 | `OpReturn` | | restore caller stack, push `Null` | pop frame |
+| `OpMakeEnv` | `uint16` n | pop n name/cell/const triples, push `Env` | |
+| `OpMember` | | pop name, pop env, push member | error if the name is private |
+| `OpSetMember` | | pop value, name, env, push value | error on private or const members |
+| `OpImport` | `uint16` page | | run the page with a fresh globals slice |
+| `OpGetExport` | `uint16` name | push exported value | uses the last import |
 
 `<` and `<=` are compiled as swapped operands plus `OpGreater` / `OpGreaterEqual`. `&&` and `||` are compiled as coerce-jumps. The VM implements `OpAnd` and `OpOr` when those bytes appear.
 

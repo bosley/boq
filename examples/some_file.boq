@@ -1,0 +1,13 @@
+export myObject = env({
+  let name = "This is a name";
+
+  let someFunction = func() {
+    print("called");
+  };
+
+  export someOtherFunction = func() {};
+  export somethingElse = "this is mutable externally";
+  export setName = func(n) { name = n; };
+  export getName = func() { return name; };
+  export const PI = 3.14159;
+});

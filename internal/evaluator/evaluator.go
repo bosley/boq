@@ -3,10 +3,48 @@ package evaluator
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/parser"
 )
+
+// Context carries import resolution state for the evaluator.
+type Context struct {
+	SourceDir     string
+	Loading       map[string]bool
+	ExportAllowed bool
+	InEnv         bool
+	Exports       map[string]bool
+	ExportConsts  map[string]bool
+}
+
+// NewContext creates an evaluator context that resolves imports relative to dir.
+func NewContext(dir string) *Context {
+	if dir == "" {
+		dir = "."
+	}
+	return &Context{
+		SourceDir:     dir,
+		Loading:       make(map[string]bool),
+		ExportAllowed: true,
+		Exports:       make(map[string]bool),
+		ExportConsts:  make(map[string]bool),
+	}
+}
+
+func (c *Context) cloneForScope(exportAllowed bool, inEnv bool) *Context {
+	return &Context{
+		SourceDir:     c.SourceDir,
+		Loading:       c.Loading,
+		ExportAllowed: exportAllowed,
+		InEnv:         inEnv,
+		Exports:       c.Exports,
+		ExportConsts:  c.ExportConsts,
+	}
+}
 
 // No need to create new true/false or null objects every time we encounter one, they will
 // be the same. Let's reference them instead
@@ -21,20 +59,40 @@ var (
 // Eval takes an ast.Node (starting with the RootNode) and traverses the AST.
 // It switches on the node's type and recursively evaluates them appropriately
 func Eval(node ast.Node, env *object.Environment) object.Object {
+	return EvalWithContext(node, env, NewContext("."))
+}
+
+// EvalWithDir evaluates node with import paths resolved relative to dir.
+func EvalWithDir(node ast.Node, env *object.Environment, dir string) object.Object {
+	return EvalWithContext(node, env, NewContext(dir))
+}
+
+// EvalWithContext evaluates node using the provided import and export context.
+func EvalWithContext(node ast.Node, env *object.Environment, ctx *Context) object.Object {
+	if ctx == nil {
+		ctx = NewContext(".")
+	}
+	return evalNode(node, env, ctx)
+}
+
+func evalNode(node ast.Node, env *object.Environment, ctx *Context) object.Object {
 	switch node := node.(type) {
 
 	// Statements
 	case *ast.RootNode:
-		return evalRootNode(node, env)
+		return evalRootNode(node, env, ctx)
 
 	case *ast.BlockStatement:
-		return evalBlockStmt(node, env)
+		return evalBlockStmt(node, env, ctx)
 
 	case *ast.ExpressionStatement:
-		return Eval(node.Expression, env)
+		return evalNode(node.Expression, env, ctx)
 
 	case *ast.ReturnStatement:
-		val := Eval(node.ReturnValue, env)
+		if ctx.InEnv {
+			return newError("Line %d: return inside env", node.Token.Line)
+		}
+		val := evalNode(node.ReturnValue, env, ctx)
 		if isError(val) {
 			return val
 		}
@@ -47,21 +105,21 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return Continue
 
 	case *ast.LetStatement:
-		val := Eval(node.Value, env)
+		val := evalNode(node.Value, env, ctx)
 		if isError(val) {
 			return val
 		}
 		env.Set(node.Name.Value, val)
 
 	case *ast.ConstStatement:
-		val := Eval(node.Value, env)
+		val := evalNode(node.Value, env, ctx)
 		if isError(val) {
 			return val
 		}
 		env.SetConst(node.Name.Value, val)
 
 	case *ast.AssignStatement:
-		val := Eval(node.Value, env)
+		val := evalNode(node.Value, env, ctx)
 		if isError(val) {
 			return val
 		}
@@ -75,7 +133,7 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return val
 
 	case *ast.ForStatement:
-		return evalForStatement(node, env)
+		return evalForStatement(node, env, ctx)
 
 	// Expressions
 	case *ast.IntegerLiteral:
@@ -91,7 +149,7 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return nativeBoolToBooleanObj(node.Value)
 
 	case *ast.PrefixExpression:
-		right := Eval(node.Right, env)
+		right := evalNode(node.Right, env, ctx)
 		if isError(right) {
 			return right
 		}
@@ -99,14 +157,14 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 
 	case *ast.InfixExpression:
 		if node.Operator == "&&" || node.Operator == "||" {
-			return evalLogicalExpr(node, env)
+			return evalLogicalExpr(node, env, ctx)
 		}
 
-		left := Eval(node.Left, env)
+		left := evalNode(node.Left, env, ctx)
 		if isError(left) {
 			return left
 		}
-		right := Eval(node.Right, env)
+		right := evalNode(node.Right, env, ctx)
 		if isError(right) {
 			return right
 		}
@@ -116,7 +174,7 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalPostfixExpr(env, node.Operator, node)
 
 	case *ast.IfExpression:
-		return evalIfExpr(node, env)
+		return evalIfExpr(node, env, ctx)
 
 	case *ast.Identifier:
 		return evalIdentifier(node, env)
@@ -128,49 +186,65 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 			Parameters: params,
 			Body:       body,
 			Env:        env,
+			SourceDir:  ctx.SourceDir,
 		}
 
 	case *ast.CallExpression:
-		fn := Eval(node.Function, env)
+		fn := evalNode(node.Function, env, ctx)
 		if isError(fn) {
 			return fn
 		}
-		args := evalExprs(node.Arguments, env)
+		args := evalExprs(node.Arguments, env, ctx)
 		if len(args) == 1 && isError(args[0]) {
 			return args[0]
 		}
-		return applyFunction(fn, args, node.Token.Line)
+		return applyFunction(fn, args, node.Token.Line, ctx)
 
 	case *ast.ArrayLiteral:
-		elements := evalExprs(node.Elements, env)
+		elements := evalExprs(node.Elements, env, ctx)
 		if len(elements) == 1 && isError(elements[0]) {
 			return elements[0]
 		}
 		return &object.Array{Elements: elements}
 
 	case *ast.IndexExpression:
-		left := Eval(node.Left, env)
+		left := evalNode(node.Left, env, ctx)
 		if isError(left) {
 			return left
 		}
-		index := Eval(node.Index, env)
+		index := evalNode(node.Index, env, ctx)
 		if isError(index) {
 			return index
 		}
 		return evalIndexExpr(left, index, node.Token.Line)
 
 	case *ast.HashLiteral:
-		return evalHashLiteral(node, env)
+		return evalHashLiteral(node, env, ctx)
+
+	case *ast.EnvLiteral:
+		return evalEnvLiteral(node, env, ctx)
+
+	case *ast.ExportStatement:
+		return evalExportStatement(node, env, ctx)
+
+	case *ast.ImportStatement:
+		return evalImportStatement(node, env, ctx)
+
+	case *ast.MemberExpression:
+		return evalMemberExpression(node, env, ctx)
+
+	case *ast.MemberAssignStatement:
+		return evalMemberAssignStatement(node, env, ctx)
 	}
 
 	return nil
 }
 
-func evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object {
+func evalRootNode(rootNode *ast.RootNode, env *object.Environment, ctx *Context) object.Object {
 	var result object.Object
 
 	for _, stmt := range rootNode.Statements {
-		result = Eval(stmt, env)
+		result = evalNode(stmt, env, ctx)
 
 		switch result := result.(type) {
 		case *object.ReturnValue:
@@ -187,11 +261,11 @@ func evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object
 	return result
 }
 
-func evalBlockStmt(block *ast.BlockStatement, env *object.Environment) object.Object {
+func evalBlockStmt(block *ast.BlockStatement, env *object.Environment, ctx *Context) object.Object {
 	var result object.Object
 
 	for _, stmt := range block.Statements {
-		result = Eval(stmt, env)
+		result = evalNode(stmt, env, ctx)
 
 		if result != nil {
 			rt := result.Type()
@@ -308,8 +382,8 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 	}
 }
 
-func evalLogicalExpr(node *ast.InfixExpression, env *object.Environment) object.Object {
-	left := Eval(node.Left, env)
+func evalLogicalExpr(node *ast.InfixExpression, env *object.Environment, ctx *Context) object.Object {
+	left := evalNode(node.Left, env, ctx)
 	if isError(left) {
 		return left
 	}
@@ -322,7 +396,7 @@ func evalLogicalExpr(node *ast.InfixExpression, env *object.Environment) object.
 		return True
 	}
 
-	right := Eval(node.Right, env)
+	right := evalNode(node.Right, env, ctx)
 	if isError(right) {
 		return right
 	}
@@ -354,31 +428,32 @@ func evalInfixExpr(operator string, left, right object.Object, line int) object.
 	}
 }
 
-func evalIfExpr(ifExpr *ast.IfExpression, env *object.Environment) object.Object {
-	condition := Eval(ifExpr.Condition, env)
+func evalIfExpr(ifExpr *ast.IfExpression, env *object.Environment, ctx *Context) object.Object {
+	condition := evalNode(ifExpr.Condition, env, ctx)
 	if isError(condition) {
 		return condition
 	}
 
 	if isTruthy(condition) {
-		return Eval(ifExpr.Consequence, object.NewEnclosedEnvironment(env))
+		return evalNode(ifExpr.Consequence, object.NewEnclosedEnvironment(env), ctx.cloneForScope(false, false))
 	} else if ifExpr.Alternative != nil {
-		return Eval(ifExpr.Alternative, object.NewEnclosedEnvironment(env))
+		return evalNode(ifExpr.Alternative, object.NewEnclosedEnvironment(env), ctx.cloneForScope(false, false))
 	} else {
 		return Null
 	}
 }
 
-func evalForStatement(node *ast.ForStatement, env *object.Environment) object.Object {
+func evalForStatement(node *ast.ForStatement, env *object.Environment, ctx *Context) object.Object {
 	loopEnv := object.NewEnclosedEnvironment(env)
+	loopCtx := ctx.cloneForScope(false, false)
 
-	initResult := Eval(node.Init, loopEnv)
+	initResult := evalNode(node.Init, loopEnv, loopCtx)
 	if isError(initResult) {
 		return initResult
 	}
 
 	for {
-		condition := Eval(node.Condition, loopEnv)
+		condition := evalNode(node.Condition, loopEnv, loopCtx)
 		if isError(condition) {
 			return condition
 		}
@@ -386,7 +461,7 @@ func evalForStatement(node *ast.ForStatement, env *object.Environment) object.Ob
 			return Null
 		}
 
-		bodyResult := Eval(node.Body, object.NewEnclosedEnvironment(loopEnv))
+		bodyResult := evalNode(node.Body, object.NewEnclosedEnvironment(loopEnv), loopCtx)
 		if bodyResult != nil {
 			rt := bodyResult.Type()
 			if rt == object.ReturnValueObj || rt == object.ErrorObj {
@@ -397,7 +472,7 @@ func evalForStatement(node *ast.ForStatement, env *object.Environment) object.Ob
 			}
 		}
 
-		postResult := Eval(node.Post, loopEnv)
+		postResult := evalNode(node.Post, loopEnv, loopCtx)
 		if isError(postResult) {
 			return postResult
 		}
@@ -577,11 +652,11 @@ func evalHashIndexExpr(hash, index object.Object, line int) object.Object {
 	return pair.Value
 }
 
-func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Object {
+func evalHashLiteral(node *ast.HashLiteral, env *object.Environment, ctx *Context) object.Object {
 	pairs := make(map[object.HashKey]object.HashPair)
 
 	for keyNode, valueNode := range node.Pairs {
-		key := Eval(keyNode, env)
+		key := evalNode(keyNode, env, ctx)
 		if isError(key) {
 			return key
 		}
@@ -591,7 +666,7 @@ func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Obje
 			return newError("Line %d: Unusable as a hash key: %s", node.Token.Line, key.Type())
 		}
 
-		value := Eval(valueNode, env)
+		value := evalNode(valueNode, env, ctx)
 		if isError(value) {
 			return value
 		}
@@ -603,11 +678,11 @@ func evalHashLiteral(node *ast.HashLiteral, env *object.Environment) object.Obje
 	return &object.Hash{Pairs: pairs}
 }
 
-func evalExprs(exprs []ast.Expression, env *object.Environment) []object.Object {
+func evalExprs(exprs []ast.Expression, env *object.Environment, ctx *Context) []object.Object {
 	var result []object.Object
 
 	for _, expr := range exprs {
-		evaluated := Eval(expr, env)
+		evaluated := evalNode(expr, env, ctx)
 		if isError(evaluated) {
 			return []object.Object{evaluated}
 		}
@@ -617,14 +692,18 @@ func evalExprs(exprs []ast.Expression, env *object.Environment) []object.Object 
 	return result
 }
 
-func applyFunction(function object.Object, args []object.Object, line int) object.Object {
+func applyFunction(function object.Object, args []object.Object, line int, ctx *Context) object.Object {
 	switch fn := function.(type) {
 	case *object.Function:
 		if len(args) != len(fn.Parameters) {
 			return newError("Line %d: Wrong number of arguments: expected %d, got %d", line, len(fn.Parameters), len(args))
 		}
 		extendedEnv := extendFunctionEnv(fn, args)
-		evaluated := Eval(fn.Body, extendedEnv)
+		fnCtx := ctx.cloneForScope(false, false)
+		if fn.SourceDir != "" {
+			fnCtx.SourceDir = fn.SourceDir
+		}
+		evaluated := evalNode(fn.Body, extendedEnv, fnCtx)
 		if evaluated != nil {
 			switch evaluated.Type() {
 			case object.BreakObj:
@@ -657,6 +736,156 @@ func unwrapReturnValue(obj object.Object) object.Object {
 		return returnValue.Value
 	}
 	return obj
+}
+
+func evalEnvLiteral(node *ast.EnvLiteral, env *object.Environment, ctx *Context) object.Object {
+	inner := object.NewEnclosedEnvironment(env)
+	envCtx := &Context{
+		SourceDir:     ctx.SourceDir,
+		Loading:       ctx.Loading,
+		ExportAllowed: true,
+		InEnv:         true,
+		Exports:       make(map[string]bool),
+		ExportConsts:  make(map[string]bool),
+	}
+
+	result := evalNode(node.Body, inner, envCtx)
+	if isError(result) {
+		return result
+	}
+
+	return object.NewEnvFromEval(inner, envCtx.Exports, envCtx.ExportConsts)
+}
+
+func evalExportStatement(node *ast.ExportStatement, env *object.Environment, ctx *Context) object.Object {
+	if !ctx.ExportAllowed {
+		return newError("Line %d: export is only legal at the top level of a file or env body", node.Token.Line)
+	}
+	if env.Has(node.Name.Value) {
+		return newError("Line %d: name %s already defined in this scope", node.Token.Line, node.Name.Value)
+	}
+
+	val := evalNode(node.Value, env, ctx)
+	if isError(val) {
+		return val
+	}
+
+	if node.Constant {
+		env.SetConst(node.Name.Value, val)
+		ctx.ExportConsts[node.Name.Value] = true
+	} else {
+		env.Set(node.Name.Value, val)
+	}
+	ctx.Exports[node.Name.Value] = true
+	return nil
+}
+
+func evalImportStatement(node *ast.ImportStatement, env *object.Environment, ctx *Context) object.Object {
+	for _, pathLit := range node.Paths {
+		imported, errObj := loadImportedModule(pathLit.Value, ctx)
+		if errObj != nil {
+			return errObj
+		}
+
+		for name := range imported.EvalExports {
+			if env.Has(name) {
+				return newError("Line %d: import collision: %s already defined in this scope", node.Token.Line, name)
+			}
+			val, getErr := imported.GetMember(name)
+			if getErr != nil {
+				return newError("Line %d: %s", node.Token.Line, getErr.Error())
+			}
+			if imported.Constants[name] {
+				env.SetConst(name, val)
+			} else {
+				env.Set(name, val)
+			}
+		}
+	}
+	return nil
+}
+
+func loadImportedModule(path string, ctx *Context) (*object.Env, *object.Error) {
+	resolved := path
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(ctx.SourceDir, resolved)
+	}
+	abs, err := filepath.Abs(resolved)
+	if err != nil {
+		return nil, newError("import %s: %s", path, err.Error())
+	}
+	if ctx.Loading[abs] {
+		return nil, newError("circular import: %s", path)
+	}
+
+	src, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, newError("import %s: %s", path, err.Error())
+	}
+
+	program, errs := parser.Parse(string(src))
+	if len(errs) > 0 {
+		return nil, newError("import %s: %s", path, errs[0])
+	}
+
+	ctx.Loading[abs] = true
+	defer delete(ctx.Loading, abs)
+
+	modEnv := object.NewEnvironment()
+	modCtx := &Context{
+		SourceDir:     filepath.Dir(abs),
+		Loading:       ctx.Loading,
+		ExportAllowed: true,
+		Exports:       make(map[string]bool),
+		ExportConsts:  make(map[string]bool),
+	}
+
+	result := evalNode(program, modEnv, modCtx)
+	if isError(result) {
+		return nil, result.(*object.Error)
+	}
+
+	return object.NewEnvFromEval(modEnv, modCtx.Exports, modCtx.ExportConsts), nil
+}
+
+func evalMemberExpression(node *ast.MemberExpression, env *object.Environment, ctx *Context) object.Object {
+	left := evalNode(node.Object, env, ctx)
+	if isError(left) {
+		return left
+	}
+
+	envObj, ok := left.(*object.Env)
+	if !ok {
+		return newError("Line %d: Member access not supported: %s", node.Token.Line, left.Type())
+	}
+
+	val, err := envObj.GetMember(node.Member.Value)
+	if err != nil {
+		return newError("Line %d: %s", node.Token.Line, err.Error())
+	}
+	return val
+}
+
+func evalMemberAssignStatement(node *ast.MemberAssignStatement, env *object.Environment, ctx *Context) object.Object {
+	left := evalNode(node.Object, env, ctx)
+	if isError(left) {
+		return left
+	}
+
+	envObj, ok := left.(*object.Env)
+	if !ok {
+		return newError("Line %d: Member assignment not supported: %s", node.Token.Line, left.Type())
+	}
+
+	val := evalNode(node.Value, env, ctx)
+	if isError(val) {
+		return val
+	}
+
+	if err := envObj.SetMember(node.Member.Value, val); err != nil {
+		return newError("Line %d: %s", node.Token.Line, err.Error())
+	}
+	return val
 }
 
 func newError(msgWithFormatVerbs string, values ...interface{}) *object.Error {

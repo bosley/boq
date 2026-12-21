@@ -152,6 +152,12 @@ func (s *SymbolTable) DefineFunctionName(name string) Symbol {
 	return symbol
 }
 
+// Has reports whether name is defined in this symbol table, ignoring enclosing ones.
+func (s *SymbolTable) Has(name string) bool {
+	_, ok := s.store[name]
+	return ok
+}
+
 // Resolve takes a name, looks for it in the SymbolTable's store, and returns it if found along
 // with a boolean representing whether it was found
 func (s *SymbolTable) Resolve(name string) (Symbol, bool) {
