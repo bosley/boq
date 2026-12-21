@@ -91,3 +91,90 @@ let split_name = split(name, " ");
 print(split_name);
 let joined_name = join(split_name, " ");
 print(joined_name);
+
+// Assignment
+let assigned = 1;
+assigned = 2;
+print(assigned);
+
+// Postfix produces a value
+let counted = 7;
+print(counted++);
+print(counted);
+
+// && and || bind looser than ==, and they short-circuit
+print(1 == 1 && 2 == 2);
+print(1 == 2 || 3 == 3);
+
+let skipped = 0;
+false && (skipped++);
+true || (skipped++);
+print(skipped);
+
+let taken = 0;
+true && (taken++);
+false || (taken++);
+print(taken);
+
+// let/const inside if and for stay in those blocks
+let scoped = 1;
+if (true) {
+  let scoped = 2;
+  const label = "inner";
+  print(scoped);
+  print(label);
+}
+print(scoped);
+
+// for loops, nested loops, break, and continue
+let loopSum = 0;
+for (let i = 1; i < 5; i = i + 1) {
+  loopSum = loopSum + i;
+}
+print(loopSum);
+
+let x = 0;
+let postfixSum = 0;
+for (x = 1; x < 4; x++) {
+  postfixSum = postfixSum + x;
+}
+print(postfixSum);
+
+let nestedHits = 0;
+for (let i = 0; i < 3; i = i + 1) {
+  for (let j = 0; j < 3; j = j + 1) {
+    if (j == 1) {
+      continue;
+    }
+    if (i == 2) {
+      break;
+    }
+    nestedHits = nestedHits + 1;
+  }
+}
+print(nestedHits);
+
+let stoppedAt = 0;
+for (stoppedAt = 0; stoppedAt < 10; stoppedAt = stoppedAt + 1) {
+  if (stoppedAt == 3) {
+    break;
+  }
+}
+print(stoppedAt);
+
+for (let i = 0; i < 2; i = i + 1) {
+  let i = 10;
+  print(i);
+}
+
+// Postfix works for free variables captured by a closure
+let makeCounter = func() {
+  let n = 0;
+  return func() {
+    n++;
+    return n;
+  };
+};
+let counter = makeCounter();
+print(counter());
+print(counter());
