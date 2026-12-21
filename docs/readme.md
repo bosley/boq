@@ -153,6 +153,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
 | [`examples/`](../examples/program.boq) | Sample `.boq` programs |
+| [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
 | [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test` |
 | [`README.md`](../README.md) | Language and CLI guide |
 | [`docs/`](readme.md) | Implementation docs |

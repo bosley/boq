@@ -1,0 +1,35 @@
+{
+  "name": "boq-lang",
+  "displayName": "Boq Language Support",
+  "description": "Syntax highlighting for the Boq programming language",
+  "version": "1.0.0",
+  "publisher": "boq",
+  "engines": {
+    "vscode": "^1.50.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "boq",
+        "aliases": [
+          "Boq",
+          "boq"
+        ],
+        "extensions": [
+          ".boq"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "boq",
+        "scopeName": "source.boq",
+        "path": "./syntaxes/boq.tmLanguage.json"
+      }
+    ]
+  }
+}

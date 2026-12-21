@@ -160,6 +160,17 @@ import("some_file.boq");
 myObject.setName("josh");
 ```
 
+## Editor support
+
+VS Code and Cursor highlighting lives in [`tools/syntax`](tools/syntax). Install it with:
+
+```sh
+./tools/syntax/install.sh --cursor
+./tools/syntax/install.sh --vscode
+```
+
+Restart the editor after installing.
+
 ## Examples
 
 - [examples/program.boq](examples/program.boq) walks through the current language features
