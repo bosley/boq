@@ -317,6 +317,32 @@ func TestBreakAndContinueKeywords(t *testing.T) {
 	}
 }
 
+func TestFloatLiterals(t *testing.T) {
+	l := New("3.14 0.5 .5 5 10")
+
+	tests := []struct {
+		expectedType    token.Type
+		expectedLiteral string
+	}{
+		{token.Float, "3.14"},
+		{token.Float, "0.5"},
+		{token.Float, ".5"},
+		{token.Integer, "5"},
+		{token.Integer, "10"},
+		{token.EOF, ""},
+	}
+
+	for i, tt := range tests {
+		tok := l.NextToken()
+		if tok.Type != tt.expectedType {
+			t.Fatalf("tests[%d] - tokentype wrong. Expected: %q, Got: %q", i, tt.expectedType, tok.Type)
+		}
+		if tok.Literal != tt.expectedLiteral {
+			t.Fatalf("tests[%d] - literal wrong. Expected: %q, Got: %q", i, tt.expectedLiteral, tok.Literal)
+		}
+	}
+}
+
 func TestIllegalAmpersandAndPipe(t *testing.T) {
 	l := New("& |")
 

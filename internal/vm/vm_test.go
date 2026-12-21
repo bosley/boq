@@ -36,8 +36,33 @@ func TestIntegerArithmetic(t *testing.T) {
 	runVMTests(t, tests)
 }
 
+func TestFloatArithmetic(t *testing.T) {
+	tests := []vmTestCase{
+		{"1.5", 1.5},
+		{"0.5", 0.5},
+		{".5", 0.5},
+		{"1.5 + 2.5", 4.0},
+		{"5.5 - 2.0", 3.5},
+		{"1.5 * 2.0", 3.0},
+		{"5.0 / 2.0", 2.5},
+		{"5 / 2", 2},
+		{"5 / 2.0", 2.5},
+		{"1 + 1.5", 2.5},
+		{"1.5 + 1", 2.5},
+		{"-1.5", -1.5},
+		{"-1.5 + 2.0", 0.5},
+		{"5.5 % 2.0", 1.5},
+		{"5 % 2.0", 1.0},
+		{"let x = 1.5; x++; x", 2.5},
+		{"let x = 1.5; x--; x", 0.5},
+		{"let x = 1.5; x++", 1.5},
+	}
+
+	runVMTests(t, tests)
+}
+
 func TestDivisionAndModuloByZero(t *testing.T) {
-	tests := []string{"1 / 0", "1 % 0"}
+	tests := []string{"1 / 0", "1 % 0", "1.0 / 0.0", "1.0 % 0.0", "1 / 0.0"}
 
 	for _, input := range tests {
 		program := parse(input)
@@ -102,6 +127,16 @@ func TestBooleanExpressions(t *testing.T) {
 		{"1 || false", true},
 		{"1 == 1 && 2 == 2", true},
 		{"1 == 2 || 3 == 3", true},
+		{"1.5 < 2.5", true},
+		{"1.5 > 2.5", false},
+		{"1.5 == 1.5", true},
+		{"1.5 != 1.5", false},
+		{"1 == 1.0", true},
+		{"1.0 == 1", true},
+		{"1 < 1.5", true},
+		{"2.5 >= 2", true},
+		{"true && 0.0", false},
+		{"0.0 || true", true},
 	}
 
 	runVMTests(t, tests)
@@ -1071,6 +1106,11 @@ func testExpectedObject(t *testing.T, expected interface{}, actual object.Object
 		if err != nil {
 			t.Errorf("testIntegerObject failed: %s", err)
 		}
+	case float64:
+		err := testFloatObject(expected, actual)
+		if err != nil {
+			t.Errorf("testFloatObject failed: %s", err)
+		}
 	case bool:
 		err := testBooleanObject(bool(expected), actual)
 		if err != nil {
@@ -1147,6 +1187,19 @@ func testIntegerObject(expected int64, actual object.Object) error {
 
 	if result.Value != expected {
 		return fmt.Errorf("object has wrong value. Expected: %d. Got: %d", expected, result.Value)
+	}
+
+	return nil
+}
+
+func testFloatObject(expected float64, actual object.Object) error {
+	result, ok := actual.(*object.Float)
+	if !ok {
+		return fmt.Errorf("object is not a Float. Got: %T (%+v)", actual, actual)
+	}
+
+	if result.Value != expected {
+		return fmt.Errorf("object has wrong value. Expected: %f, Got: %f", expected, result.Value)
 	}
 
 	return nil

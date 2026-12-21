@@ -178,3 +178,13 @@ let makeCounter = func() {
 let counter = makeCounter();
 print(counter());
 print(counter());
+
+// Floats, mixed int/float promotion, and integer division
+print(1.5 + 2.5);
+print(1 + 1.5);
+print(5 / 2);
+print(5 / 2.0);
+let ratio = 1.5;
+ratio++;
+print(ratio);
+print(1 == 1.0);

@@ -8,6 +8,7 @@ type ObjectType string
 // Define object types
 const (
 	IntegerObj          = "INTEGER"
+	FloatObj            = "FLOAT"
 	BooleanObj          = "BOOLEAN"
 	NullObj             = "NULL"
 	ReturnValueObj      = "RETURN_VALUE"
@@ -33,6 +34,7 @@ type Object interface {
 
 func init() {
 	gob.Register(&Integer{})
+	gob.Register(&Float{})
 	gob.Register(&Boolean{})
 	gob.Register(&Null{})
 	gob.Register(&ReturnValue{})

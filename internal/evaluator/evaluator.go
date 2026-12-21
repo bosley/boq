@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/object"
@@ -79,6 +80,9 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 	// Expressions
 	case *ast.IntegerLiteral:
 		return &object.Integer{Value: node.Value}
+
+	case *ast.FloatLiteral:
+		return &object.Float{Value: node.Value}
 
 	case *ast.StringLiteral:
 		return &object.String{Value: node.Value}
@@ -223,6 +227,8 @@ func coerceObjToNativeBool(o object.Object) bool {
 		return false
 	case *object.Integer:
 		return obj.Value != 0
+	case *object.Float:
+		return obj.Value != 0
 	case *object.Array:
 		return len(obj.Elements) > 0
 	case *object.Hash:
@@ -257,55 +263,48 @@ func evalBangOperatorExpr(right object.Object) object.Object {
 }
 
 func evalMinusPrefixOperatorExpr(right object.Object, line int) object.Object {
-	if right.Type() != object.IntegerObj {
+	switch value := right.(type) {
+	case *object.Integer:
+		return &object.Integer{Value: -value.Value}
+	case *object.Float:
+		return &object.Float{Value: -value.Value}
+	default:
 		return newError("Line %d: Unknown operator: -%s", line, right.Type())
 	}
-
-	value := right.(*object.Integer).Value
-
-	return &object.Integer{Value: -value}
 }
 
 func evalPostfixExpr(env *object.Environment, operator string, node *ast.PostfixExpression) object.Object {
-	switch operator {
-	case "++":
-		val, ok := env.Get(node.Token.Literal)
-		if !ok {
-			return newError("Line %d: Token literal %s is unknown", node.Token.Line, node.Token.Literal)
-		}
-
-		arg, ok := val.(*object.Integer)
-		if !ok {
-			return newError("Line %d: Invalid left-hand side expression in postfix operation", node.Token.Line)
-		}
-		if env.IsConst(node.Token.Literal) {
-			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
-		}
-
-		v := arg.Value
-		env.Update(node.Token.Literal, &object.Integer{Value: v + 1})
-		return arg
-
-	case "--":
-		val, ok := env.Get(node.Token.Literal)
-		if !ok {
-			return newError("Line %d: Token literal %s is unknown", node.Token.Line, node.Token.Literal)
-		}
-
-		arg, ok := val.(*object.Integer)
-		if !ok {
-			return newError("Line %d: Invalid left-hand side expression in postfix operation", node.Token.Line)
-		}
-		if env.IsConst(node.Token.Literal) {
-			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
-		}
-
-		v := arg.Value
-		env.Update(node.Token.Literal, &object.Integer{Value: v - 1})
-		return arg
-
-	default:
+	if operator != "++" && operator != "--" {
 		return newError("Line %d: Unknown operator: %s", node.Token.Line, operator)
+	}
+
+	val, ok := env.Get(node.Token.Literal)
+	if !ok {
+		return newError("Line %d: Token literal %s is unknown", node.Token.Line, node.Token.Literal)
+	}
+
+	delta := int64(1)
+	floatDelta := 1.0
+	if operator == "--" {
+		delta = -1
+		floatDelta = -1.0
+	}
+
+	switch arg := val.(type) {
+	case *object.Integer:
+		if env.IsConst(node.Token.Literal) {
+			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
+		}
+		env.Update(node.Token.Literal, &object.Integer{Value: arg.Value + delta})
+		return arg
+	case *object.Float:
+		if env.IsConst(node.Token.Literal) {
+			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
+		}
+		env.Update(node.Token.Literal, &object.Float{Value: arg.Value + floatDelta})
+		return arg
+	default:
+		return newError("Line %d: Invalid left-hand side expression in postfix operation", node.Token.Line)
 	}
 }
 
@@ -335,6 +334,8 @@ func evalInfixExpr(operator string, left, right object.Object, line int) object.
 	switch {
 	case left.Type() == object.IntegerObj && right.Type() == object.IntegerObj:
 		return evalIntegerInfixExpr(operator, left, right, line)
+	case isNumber(left) && isNumber(right):
+		return evalFloatInfixExpr(operator, left, right, line)
 	case left.Type() == object.StringObj && right.Type() == object.StringObj:
 		return evalStringInfixExpr(operator, left, right, line)
 	case operator == "==":
@@ -451,6 +452,60 @@ func evalIntegerInfixExpr(operator string, left, right object.Object, line int) 
 		return nativeBoolToBooleanObj(leftVal != rightVal)
 	default:
 		return newError("Line %d: Unknown operator: %s %s %s", line, left.Type(), operator, right.Type())
+	}
+}
+
+func evalFloatInfixExpr(operator string, left, right object.Object, line int) object.Object {
+	leftVal := numberAsFloat(left)
+	rightVal := numberAsFloat(right)
+
+	switch operator {
+	case "+":
+		return &object.Float{Value: leftVal + rightVal}
+	case "-":
+		return &object.Float{Value: leftVal - rightVal}
+	case "*":
+		return &object.Float{Value: leftVal * rightVal}
+	case "/":
+		if rightVal == 0 {
+			return newError("Line %d: division by zero", line)
+		}
+		return &object.Float{Value: leftVal / rightVal}
+	case "%":
+		if rightVal == 0 {
+			return newError("Line %d: modulo by zero", line)
+		}
+		return &object.Float{Value: math.Mod(leftVal, rightVal)}
+	case "<":
+		return nativeBoolToBooleanObj(leftVal < rightVal)
+	case ">":
+		return nativeBoolToBooleanObj(leftVal > rightVal)
+	case "<=":
+		return nativeBoolToBooleanObj(leftVal <= rightVal)
+	case ">=":
+		return nativeBoolToBooleanObj(leftVal >= rightVal)
+	case "==":
+		return nativeBoolToBooleanObj(leftVal == rightVal)
+	case "!=":
+		return nativeBoolToBooleanObj(leftVal != rightVal)
+	default:
+		return newError("Line %d: Unknown operator: %s %s %s", line, left.Type(), operator, right.Type())
+	}
+}
+
+func isNumber(obj object.Object) bool {
+	t := obj.Type()
+	return t == object.IntegerObj || t == object.FloatObj
+}
+
+func numberAsFloat(obj object.Object) float64 {
+	switch n := obj.(type) {
+	case *object.Integer:
+		return float64(n.Value)
+	case *object.Float:
+		return n.Value
+	default:
+		return 0
 	}
 }
 

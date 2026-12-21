@@ -72,14 +72,35 @@ func (l *Lexer) readIdentifier() string {
 	return string(l.input[position:l.position])
 }
 
-func (l *Lexer) readInteger() string {
+func (l *Lexer) readNumber() (token.Type, string) {
 	position := l.position
+	isFloat := false
+
+	if l.char == '.' {
+		l.readChar()
+		for isInteger(l.char) {
+			l.readChar()
+		}
+		return token.Float, string(l.input[position:l.position])
+	}
 
 	for isInteger(l.char) {
 		l.readChar()
 	}
 
-	return string(l.input[position:l.position])
+	if l.char == '.' && isInteger(l.peek()) {
+		isFloat = true
+		l.readChar()
+		for isInteger(l.char) {
+			l.readChar()
+		}
+	}
+
+	literal := string(l.input[position:l.position])
+	if isFloat {
+		return token.Float, literal
+	}
+	return token.Integer, literal
 }
 
 func (l *Lexer) skipWhitespace() {
@@ -264,9 +285,8 @@ func (l *Lexer) NextToken() token.Token {
 			t.Type = token.LookupIdentifier(t.Literal)
 			t.Line = l.line
 			return t
-		} else if isInteger(l.char) {
-			t.Literal = l.readInteger()
-			t.Type = token.Integer
+		} else if isInteger(l.char) || (l.char == '.' && isInteger(l.peek())) {
+			t.Type, t.Literal = l.readNumber()
 			t.Line = l.line
 			return t
 		} else {

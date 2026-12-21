@@ -205,6 +205,23 @@ func TestIntegers(t *testing.T) {
 	}
 }
 
+func TestFloats(t *testing.T) {
+	floatObj := &Float{Value: 3.14}
+
+	if floatObj.Type() != FloatObj {
+		t.Errorf("float.Type() returned wrong type. Expected: FloatObj. Got: %s", floatObj.Type())
+	}
+
+	if floatObj.Inspect() != "3.14" {
+		t.Errorf("float.Inspect() returned wrong string representation. Expected: 3.14. Got: %s", floatObj.Inspect())
+	}
+
+	whole := &Float{Value: 3.0}
+	if whole.Inspect() != "3.0" {
+		t.Errorf("float.Inspect() returned wrong string representation. Expected: 3.0. Got: %s", whole.Inspect())
+	}
+}
+
 func TestNull(t *testing.T) {
 	n := &Null{}
 

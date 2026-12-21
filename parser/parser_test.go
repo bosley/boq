@@ -331,6 +331,45 @@ func TestIntegerLiteralExpression(t *testing.T) {
 	}
 }
 
+func TestFloatLiteralExpression(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected float64
+		literal  string
+	}{
+		{"3.14;", 3.14, "3.14"},
+		{"0.5;", 0.5, "0.5"},
+		{".5;", 0.5, ".5"},
+	}
+
+	for _, tt := range tests {
+		l := lexer.New(tt.input)
+		p := New(l)
+		program := p.ParseProgram()
+		checkParserErrors(t, p)
+
+		if len(program.Statements) != 1 {
+			t.Fatalf("Program doesn't have enough statements. Got: %d", len(program.Statements))
+		}
+
+		stmt, ok := program.Statements[0].(*ast.ExpressionStatement)
+		if !ok {
+			t.Fatalf("program.Statements[0] is not an *ast.ExpressionStatement. Got: %T", program.Statements[0])
+		}
+
+		literal, ok := stmt.Expression.(*ast.FloatLiteral)
+		if !ok {
+			t.Fatalf("Expr not an *ast.FloatLiteral. Got: %T", stmt.Expression)
+		}
+		if literal.Value != tt.expected {
+			t.Errorf("literal.Value not %f. Got: %f", tt.expected, literal.Value)
+		}
+		if literal.TokenLiteral() != tt.literal {
+			t.Errorf("literal.TokenLiteral() not %s. Got: %s", tt.literal, literal.TokenLiteral())
+		}
+	}
+}
+
 func TestParsingPrefixExpressions(t *testing.T) {
 	prefixTests := []struct {
 		input        string
@@ -339,6 +378,7 @@ func TestParsingPrefixExpressions(t *testing.T) {
 	}{
 		{"!5;", "!", 5},
 		{"-15", "-", 15},
+		{"-1.5", "-", 1.5},
 		{"!true", "!", true},
 		{"!false", "!", false},
 	}
@@ -394,6 +434,8 @@ func TestParsingInfixExpressions(t *testing.T) {
 		{"true && false", true, "&&", false},
 		{"true || false", true, "||", false},
 		{"10 % 3", 10, "%", 3},
+		{"1.5 + 2", 1.5, "+", 2},
+		{"1.5 + 2.5", 1.5, "+", 2.5},
 	}
 
 	for _, tt := range infixTests {
@@ -1155,6 +1197,8 @@ func testLiteralExpression(t *testing.T, expr ast.Expression, expected interface
 		return testIntegerLiteral(t, expr, int64(v))
 	case int64:
 		return testIntegerLiteral(t, expr, v)
+	case float64:
+		return testFloatLiteral(t, expr, v)
 	case string:
 		return testIdentifier(t, expr, v)
 	case bool:
@@ -1176,6 +1220,20 @@ func testIntegerLiteral(t *testing.T, intLiteral ast.Expression, value int64) bo
 	}
 	if integer.TokenLiteral() != fmt.Sprintf("%d", value) {
 		t.Errorf("integer.TokenLiteral() not %d. Got: %s", value, integer.TokenLiteral())
+		return false
+	}
+
+	return true
+}
+
+func testFloatLiteral(t *testing.T, floatLiteral ast.Expression, value float64) bool {
+	fl, ok := floatLiteral.(*ast.FloatLiteral)
+	if !ok {
+		t.Errorf("floatLiteral not an *ast.FloatLiteral. Got: %T", floatLiteral)
+		return false
+	}
+	if fl.Value != value {
+		t.Errorf("float.Value not %f. Got: %f", value, fl.Value)
 		return false
 	}
 

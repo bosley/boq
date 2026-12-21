@@ -2,6 +2,7 @@ package vm
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/bosley/boq/internal/code"
 	"github.com/bosley/boq/internal/compiler"
@@ -105,6 +106,9 @@ func (vm *VM) Run() error {
 			constant := vm.constants[constIndex]
 			if integer, ok := constant.(*object.Integer); ok {
 				constant = &object.Integer{Value: integer.Value}
+			}
+			if floatObj, ok := constant.(*object.Float); ok {
+				constant = &object.Float{Value: floatObj.Value}
 			}
 			err := vm.push(constant)
 			if err != nil {
@@ -399,6 +403,8 @@ func (vm *VM) executeBinaryOperation(op code.Opcode) error {
 	switch {
 	case leftType == object.IntegerObj && rightType == object.IntegerObj:
 		return vm.executeBinaryIntegerOperation(op, left, right)
+	case isNumber(left) && isNumber(right):
+		return vm.executeBinaryFloatOperation(op, left, right)
 	case leftType == object.StringObj && rightType == object.StringObj:
 		return vm.executeBinaryStringOperation(op, left, right)
 	}
@@ -436,6 +442,36 @@ func (vm *VM) executeBinaryIntegerOperation(op code.Opcode, left, right object.O
 	return vm.push(&object.Integer{Value: result})
 }
 
+func (vm *VM) executeBinaryFloatOperation(op code.Opcode, left, right object.Object) error {
+	leftValue := numberAsFloat(left)
+	rightValue := numberAsFloat(right)
+
+	var result float64
+
+	switch op {
+	case code.OpAdd:
+		result = leftValue + rightValue
+	case code.OpSub:
+		result = leftValue - rightValue
+	case code.OpMul:
+		result = leftValue * rightValue
+	case code.OpDiv:
+		if rightValue == 0 {
+			return fmt.Errorf("division by zero")
+		}
+		result = leftValue / rightValue
+	case code.OpMod:
+		if rightValue == 0 {
+			return fmt.Errorf("modulo by zero")
+		}
+		result = math.Mod(leftValue, rightValue)
+	default:
+		return fmt.Errorf("unknown float operator: %d", op)
+	}
+
+	return vm.push(&object.Float{Value: result})
+}
+
 func (vm *VM) executeBinaryStringOperation(op code.Opcode, left, right object.Object) error {
 	if op != code.OpAdd {
 		return fmt.Errorf("unknown String operator %d", op)
@@ -451,8 +487,12 @@ func (vm *VM) executeComparison(op code.Opcode) error {
 	right := vm.pop()
 	left := vm.pop()
 
-	if left.Type() == object.IntegerObj || right.Type() == object.IntegerObj {
+	if left.Type() == object.IntegerObj && right.Type() == object.IntegerObj {
 		return vm.executeIntegerComparison(op, left, right)
+	}
+
+	if isNumber(left) && isNumber(right) {
+		return vm.executeFloatComparison(op, left, right)
 	}
 
 	switch op {
@@ -504,6 +544,40 @@ func (vm *VM) executeIntegerComparison(op code.Opcode, left, right object.Object
 	}
 }
 
+func (vm *VM) executeFloatComparison(op code.Opcode, left, right object.Object) error {
+	leftValue := numberAsFloat(left)
+	rightValue := numberAsFloat(right)
+
+	switch op {
+	case code.OpEqualEqual:
+		return vm.push(nativeBoolToBooleanObj(rightValue == leftValue))
+	case code.OpNotEqual:
+		return vm.push(nativeBoolToBooleanObj(rightValue != leftValue))
+	case code.OpGreater:
+		return vm.push(nativeBoolToBooleanObj(leftValue > rightValue))
+	case code.OpGreaterEqual:
+		return vm.push(nativeBoolToBooleanObj(leftValue >= rightValue))
+	default:
+		return fmt.Errorf("unknown operator: %d", op)
+	}
+}
+
+func isNumber(obj object.Object) bool {
+	t := obj.Type()
+	return t == object.IntegerObj || t == object.FloatObj
+}
+
+func numberAsFloat(obj object.Object) float64 {
+	switch n := obj.(type) {
+	case *object.Integer:
+		return float64(n.Value)
+	case *object.Float:
+		return n.Value
+	default:
+		return 0
+	}
+}
+
 func nativeBoolToBooleanObj(input bool) *object.Boolean {
 	if input {
 		return True
@@ -525,6 +599,8 @@ func coerceObjToNativeBool(o object.Object) bool {
 	case *object.Null:
 		return false
 	case *object.Integer:
+		return obj.Value != 0
+	case *object.Float:
 		return obj.Value != 0
 	case *object.Array:
 		return len(obj.Elements) > 0
@@ -553,53 +629,63 @@ func (vm *VM) executeBangOperator() error {
 func (vm *VM) executeMinusOperator() error {
 	operand := vm.pop()
 
-	if operand.Type() != object.IntegerObj {
+	switch value := operand.(type) {
+	case *object.Integer:
+		return vm.push(&object.Integer{Value: -value.Value})
+	case *object.Float:
+		return vm.push(&object.Float{Value: -value.Value})
+	default:
 		return fmt.Errorf("unsupported type for negation: %s", operand.Type())
 	}
-
-	value := operand.(*object.Integer).Value
-
-	return vm.push(&object.Integer{Value: -value})
 }
 
 func (vm *VM) executePostfixOperator(op code.Opcode, ins code.Instructions, ip int) error {
 	operand := vm.pop()
-	if operand.Type() != object.IntegerObj {
+
+	switch number := operand.(type) {
+	case *object.Integer:
+		oldValue := number.Value
+		if op == code.OpPlusPlus {
+			number.Value++
+		} else {
+			number.Value--
+		}
+		if err := vm.writePostfixBinding(ins, ip, number); err != nil {
+			return err
+		}
+		return vm.push(&object.Integer{Value: oldValue})
+	case *object.Float:
+		oldValue := number.Value
+		if op == code.OpPlusPlus {
+			number.Value++
+		} else {
+			number.Value--
+		}
+		if err := vm.writePostfixBinding(ins, ip, number); err != nil {
+			return err
+		}
+		return vm.push(&object.Float{Value: oldValue})
+	default:
 		return fmt.Errorf("invalid left-hand side expression in postfix operation: %s", operand.Type())
 	}
-
-	integer := operand.(*object.Integer)
-	oldValue := integer.Value
-
-	if op == code.OpPlusPlus {
-		integer.Value++
-	} else {
-		integer.Value--
-	}
-
-	if err := vm.writePostfixBinding(ins, ip, integer); err != nil {
-		return err
-	}
-
-	return vm.push(&object.Integer{Value: oldValue})
 }
 
-func (vm *VM) writePostfixBinding(ins code.Instructions, ip int, integer *object.Integer) error {
+func (vm *VM) writePostfixBinding(ins code.Instructions, ip int, value object.Object) error {
 	if ip >= 3 && code.Opcode(ins[ip-3]) == code.OpGetGlobal {
 		globalIndex := code.ReadUint16(ins[ip-2:])
-		vm.setGlobal(int(globalIndex), integer)
+		vm.setGlobal(int(globalIndex), value)
 		return nil
 	}
 
 	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetLocal {
 		localIndex := code.ReadUint8(ins[ip-1:])
-		vm.setLocal(vm.currentFrame(), int(localIndex), integer)
+		vm.setLocal(vm.currentFrame(), int(localIndex), value)
 		return nil
 	}
 
 	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetFree {
 		freeIndex := code.ReadUint8(ins[ip-1:])
-		vm.setFree(vm.currentFrame().closure, int(freeIndex), integer)
+		vm.setFree(vm.currentFrame().closure, int(freeIndex), value)
 		return nil
 	}
 

@@ -60,6 +60,39 @@ func TestBytecodeSaveLoadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestBytecodeSaveLoadFloatRoundTrip(t *testing.T) {
+	program := parseProgram(t, `let x = 1.5 + 2.5; x`)
+	comp := compiler.New()
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	original := comp.Bytecode()
+	path := filepath.Join(t.TempDir(), "program.boqc")
+	if err := original.Save(path); err != nil {
+		t.Fatalf("save: %s", err)
+	}
+
+	var loaded compiler.Bytecode
+	if err := loaded.Load(path); err != nil {
+		t.Fatalf("load: %s", err)
+	}
+
+	machine := vm.New(&loaded)
+	if err := machine.Run(); err != nil {
+		t.Fatalf("vm error: %s", err)
+	}
+
+	result := machine.LastPoppedStackElement()
+	floatObj, ok := result.(*object.Float)
+	if !ok {
+		t.Fatalf("expected float result, got %T (%v)", result, result)
+	}
+	if floatObj.Value != 4.0 {
+		t.Fatalf("expected 4.0, got %f", floatObj.Value)
+	}
+}
+
 func TestBytecodeLoadMissing(t *testing.T) {
 	var loaded compiler.Bytecode
 	err := loaded.Load(filepath.Join(t.TempDir(), "missing.boqc"))

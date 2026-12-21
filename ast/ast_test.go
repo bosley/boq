@@ -385,6 +385,21 @@ func TestIntegerLiteral(t *testing.T) {
 	}
 }
 
+func TestFloatLiteral(t *testing.T) {
+	fl := &FloatLiteral{
+		Token: token.Token{Type: token.Float, Literal: "3.14"},
+		Value: 3.14,
+	}
+
+	if fl.TokenLiteral() != "3.14" {
+		t.Errorf("Wrong TokenLiteral for FloatLiteral. Expected: '3.14'. Got: %s", fl.TokenLiteral())
+	}
+
+	if fl.String() != "3.14" {
+		t.Errorf("Wrong String representation for FloatLiteral. Expected: '3.14'. Got: %s", fl.String())
+	}
+}
+
 func TestLetStatement(t *testing.T) {
 	cs := &LetStatement{
 		Token: token.Token{Type: token.Let, Literal: "let"},
