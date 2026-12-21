@@ -136,6 +136,49 @@ func TestGlobalLetStatements(t *testing.T) {
 	runVMTests(t, tests)
 }
 
+func TestAssignStatements(t *testing.T) {
+	tests := []vmTestCase{
+		{"let x = 1; x = 2; x", 2},
+		{"let x = 1; x = x + 3; x", 4},
+		{"const x = 1; x = 2; x", 2},
+		{`
+			let assignLocal = func() {
+				let x = 1;
+				x = 2;
+				x
+			};
+			assignLocal();
+		`, 2},
+		{`
+			let assignParam = func(x) {
+				x = 2;
+				x
+			};
+			assignParam(1);
+		`, 2},
+		{`
+			let outer = func() {
+				let n = 1;
+				let inner = func() { n = 2; };
+				inner();
+				n;
+			};
+			outer();
+		`, 2},
+		{`
+			let makeCounter = func() {
+				let n = 0;
+				return func() { n = n + 1; n; };
+			};
+			let counter = makeCounter();
+			counter();
+			counter();
+		`, 2},
+	}
+
+	runVMTests(t, tests)
+}
+
 func TestGlobalConstStatements(t *testing.T) {
 	tests := []vmTestCase{
 		{"const one = 1; one", 1},

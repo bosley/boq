@@ -316,6 +316,27 @@ func TestLetStatements(t *testing.T) {
 	}
 }
 
+func TestAssignStatements(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected int64
+	}{
+		{"let a = 5; a = 2; a;", 2},
+		{"let a = 5; a = a + 3; a", 8},
+		{"const a = 5; a = 2; a;", 2},
+		{"let a = 1; let f = func() { a = 2; }; f(); a;", 2},
+		{"let f = func() { let n = 1; let g = func() { n = 2; }; g(); n; }; f();", 2},
+		{"let makeCounter = func() { let n = 0; return func() { n = n + 1; n; }; }; let counter = makeCounter(); counter(); counter();", 2},
+	}
+
+	for _, tt := range tests {
+		testIntegerObject(t, testEval(tt.input), tt.expected)
+	}
+
+	evaluated := testEval("a = 2;")
+	testErrorObject(t, evaluated, "Line 1: Identifier not found: a")
+}
+
 func TestConstStatements(t *testing.T) {
 	tests := []struct {
 		input    string

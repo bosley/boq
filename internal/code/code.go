@@ -122,6 +122,12 @@ const (
 	// Short-circuit jumps that use the same truthiness as && / ||
 	OpJumpNotTruthyCoerce
 	OpJumpTruthyCoerce
+
+	// Assignment and shared closure bindings
+	OpSetFree
+	OpGetGlobalCell
+	OpGetLocalCell
+	OpGetFreeCell
 )
 
 // Definition for an opcode. Name helps to make an Opcode readable and OperandWidths
@@ -175,6 +181,10 @@ var definitions = map[Opcode]*Definition{
 	OpCurrentClosure:      {"OpCurrentClosure", []int{}},
 	OpJumpNotTruthyCoerce: {"OpJumpNotTruthyCoerce", []int{2}},
 	OpJumpTruthyCoerce:    {"OpJumpTruthyCoerce", []int{2}},
+	OpSetFree:             {"OpSetFree", []int{1}},
+	OpGetGlobalCell:       {"OpGetGlobalCell", []int{2}},
+	OpGetLocalCell:        {"OpGetLocalCell", []int{1}},
+	OpGetFreeCell:         {"OpGetFreeCell", []int{1}},
 }
 
 // Lookup finds a definition by opcode. It returns it if it is found otherwise returns an error

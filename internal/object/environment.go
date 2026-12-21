@@ -22,6 +22,19 @@ func (e *Environment) Set(name string, val Object) Object {
 	return val
 }
 
+// Update writes val to an existing binding, walking enclosing environments.
+// It reports whether the name was found.
+func (e *Environment) Update(name string, val Object) (Object, bool) {
+	if _, ok := e.store[name]; ok {
+		e.store[name] = val
+		return val, true
+	}
+	if e.outer != nil {
+		return e.outer.Update(name, val)
+	}
+	return nil, false
+}
+
 // NewEnvironment creates and returns a pointer to an Environment
 func NewEnvironment() *Environment {
 	s := make(map[string]Object)

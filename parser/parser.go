@@ -152,6 +152,11 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseConstStatement()
 	case token.Return:
 		return p.parseReturnStatement()
+	case token.Identifier:
+		if p.peekTokenTypeIs(token.Equal) {
+			return p.parseAssignStatement()
+		}
+		return p.parseExprStatement()
 	default:
 		return p.parseExprStatement()
 	}
@@ -220,6 +225,29 @@ func (p *Parser) currentTokenPrecedence() int {
 	}
 
 	return Lowest
+}
+
+func (p *Parser) parseAssignStatement() *ast.AssignStatement {
+	stmt := &ast.AssignStatement{Token: p.currentToken}
+
+	stmt.Name = &ast.Identifier{
+		Token: p.currentToken,
+		Value: p.currentToken.Literal,
+	}
+
+	if !p.expectPeekType(token.Equal) {
+		return nil
+	}
+
+	p.nextToken()
+
+	stmt.Value = p.parseExpr(Lowest)
+
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+
+	return stmt
 }
 
 func (p *Parser) parseLetStatement() *ast.LetStatement {

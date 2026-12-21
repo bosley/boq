@@ -441,6 +441,28 @@ func TestPostfixExpression(t *testing.T) {
 	}
 }
 
+func TestAssignStatement(t *testing.T) {
+	as := &AssignStatement{
+		Token: token.Token{Type: token.Identifier, Literal: "x"},
+		Name: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "x"},
+			Value: "x",
+		},
+		Value: &IntegerLiteral{
+			Token: token.Token{Type: token.Integer, Literal: "2"},
+			Value: 2,
+		},
+	}
+
+	if as.TokenLiteral() != "x" {
+		t.Errorf("Wrong TokenLiteral for AssignStatement. Expected: 'x'. Got: %s", as.TokenLiteral())
+	}
+
+	if as.String() != "x = 2;" {
+		t.Errorf("Wrong String representation for AssignStatement. Expected: 'x = 2;'. Got: %s", as.String())
+	}
+}
+
 func TestReturnStatement(t *testing.T) {
 	rs := &ReturnStatement{
 		Token: token.Token{Type: token.Return, Literal: "return"},

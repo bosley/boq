@@ -51,6 +51,16 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		}
 		env.Set(node.Name.Value, val)
 
+	case *ast.AssignStatement:
+		val := Eval(node.Value, env)
+		if isError(val) {
+			return val
+		}
+		if _, ok := env.Update(node.Name.Value, val); !ok {
+			return newError("Line %d: Identifier not found: %s", node.Token.Line, node.Name.Value)
+		}
+		return val
+
 	// Expressions
 	case *ast.IntegerLiteral:
 		return &object.Integer{Value: node.Value}

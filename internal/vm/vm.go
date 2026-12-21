@@ -196,13 +196,22 @@ func (vm *VM) Run() error {
 		case code.OpSetGlobal:
 			globalIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
-			vm.globals[globalIndex] = vm.pop()
+			vm.setGlobal(int(globalIndex), vm.pop())
 
 		case code.OpGetGlobal:
 			globalIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
 
-			err := vm.push(vm.globals[globalIndex])
+			err := vm.push(unwrapCell(vm.globals[globalIndex]))
+			if err != nil {
+				return err
+			}
+
+		case code.OpGetGlobalCell:
+			globalIndex := code.ReadUint16(ins[ip+1:])
+			vm.currentFrame().ip += 2
+
+			err := vm.push(vm.ensureGlobalCell(int(globalIndex)))
 			if err != nil {
 				return err
 			}
@@ -277,8 +286,7 @@ func (vm *VM) Run() error {
 			vm.currentFrame().ip++
 
 			frame := vm.currentFrame()
-
-			vm.stack[frame.basePointer+int(localIndex)] = vm.pop()
+			vm.setLocal(frame, int(localIndex), vm.pop())
 
 		case code.OpGetLocal:
 			localIndex := code.ReadUint8(ins[ip+1:])
@@ -286,7 +294,17 @@ func (vm *VM) Run() error {
 
 			frame := vm.currentFrame()
 
-			err := vm.push(vm.stack[frame.basePointer+int(localIndex)])
+			err := vm.push(unwrapCell(vm.stack[frame.basePointer+int(localIndex)]))
+			if err != nil {
+				return err
+			}
+
+		case code.OpGetLocalCell:
+			localIndex := code.ReadUint8(ins[ip+1:])
+			vm.currentFrame().ip++
+
+			frame := vm.currentFrame()
+			err := vm.push(vm.ensureLocalCell(frame, int(localIndex)))
 			if err != nil {
 				return err
 			}
@@ -317,10 +335,26 @@ func (vm *VM) Run() error {
 			vm.currentFrame().ip++
 			currentClosure := vm.currentFrame().closure
 
-			err := vm.push(currentClosure.Free[freeIndex])
+			err := vm.push(unwrapCell(currentClosure.Free[freeIndex]))
 			if err != nil {
 				return err
 			}
+
+		case code.OpGetFreeCell:
+			freeIndex := code.ReadUint8(ins[ip+1:])
+			vm.currentFrame().ip++
+			currentClosure := vm.currentFrame().closure
+
+			err := vm.push(vm.ensureFreeCell(currentClosure, int(freeIndex)))
+			if err != nil {
+				return err
+			}
+
+		case code.OpSetFree:
+			freeIndex := code.ReadUint8(ins[ip+1:])
+			vm.currentFrame().ip++
+			currentClosure := vm.currentFrame().closure
+			vm.setFree(currentClosure, int(freeIndex), vm.pop())
 
 		case code.OpCurrentClosure:
 			currentClosure := vm.currentFrame().closure
@@ -550,20 +584,19 @@ func (vm *VM) executePostfixOperator(op code.Opcode, ins code.Instructions, ip i
 func (vm *VM) writePostfixBinding(ins code.Instructions, ip int, integer *object.Integer) error {
 	if ip >= 3 && code.Opcode(ins[ip-3]) == code.OpGetGlobal {
 		globalIndex := code.ReadUint16(ins[ip-2:])
-		vm.globals[globalIndex] = integer
+		vm.setGlobal(int(globalIndex), integer)
 		return nil
 	}
 
 	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetLocal {
 		localIndex := code.ReadUint8(ins[ip-1:])
-		frame := vm.currentFrame()
-		vm.stack[frame.basePointer+int(localIndex)] = integer
+		vm.setLocal(vm.currentFrame(), int(localIndex), integer)
 		return nil
 	}
 
 	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetFree {
 		freeIndex := code.ReadUint8(ins[ip-1:])
-		vm.currentFrame().closure.Free[freeIndex] = integer
+		vm.setFree(vm.currentFrame().closure, int(freeIndex), integer)
 		return nil
 	}
 
@@ -658,16 +691,21 @@ func (vm *VM) callClosure(cl *object.Closure, numArgs int) error {
 	if numArgs != cl.Fn.NumParameters {
 		return fmt.Errorf("wrong number of arguments. Expected: %d. Got: %d", cl.Fn.NumParameters, numArgs)
 	}
+	basePointer := vm.sp - numArgs
 	if vm.framesIndex < vm.maxFramesUsed {
-		vm.frames[vm.framesIndex].basePointer = vm.sp - numArgs
+		vm.frames[vm.framesIndex].basePointer = basePointer
 		vm.frames[vm.framesIndex].ip = -1
 		vm.frames[vm.framesIndex].closure = cl
 		vm.framesIndex++
 		vm.sp = vm.sp - numArgs + cl.Fn.NumLocals
 	} else {
-		frame := NewFrame(cl, vm.sp-numArgs)
+		frame := NewFrame(cl, basePointer)
 		vm.pushFrame(frame)
 		vm.sp = frame.basePointer + cl.Fn.NumLocals
+	}
+
+	for i := 0; i < numArgs; i++ {
+		vm.stack[basePointer+i] = wrapCell(vm.stack[basePointer+i])
 	}
 
 	return nil
@@ -705,6 +743,58 @@ func (vm *VM) callBuiltin(builtin *object.Builtin, numArgs int) error {
 	}
 
 	return nil
+}
+
+func unwrapCell(obj object.Object) object.Object {
+	if cell, ok := obj.(*object.Cell); ok {
+		return cell.Value
+	}
+	return obj
+}
+
+func wrapCell(obj object.Object) *object.Cell {
+	if cell, ok := obj.(*object.Cell); ok {
+		return cell
+	}
+	return &object.Cell{Value: obj}
+}
+
+func setCellValue(slot *object.Object, val object.Object) {
+	if cell, ok := (*slot).(*object.Cell); ok {
+		cell.Value = val
+		return
+	}
+	*slot = &object.Cell{Value: val}
+}
+
+func ensureCell(slot *object.Object) *object.Cell {
+	cell := wrapCell(*slot)
+	*slot = cell
+	return cell
+}
+
+func (vm *VM) setGlobal(index int, val object.Object) {
+	setCellValue(&vm.globals[index], val)
+}
+
+func (vm *VM) ensureGlobalCell(index int) *object.Cell {
+	return ensureCell(&vm.globals[index])
+}
+
+func (vm *VM) setLocal(frame *Frame, index int, val object.Object) {
+	setCellValue(&vm.stack[frame.basePointer+index], val)
+}
+
+func (vm *VM) ensureLocalCell(frame *Frame, index int) *object.Cell {
+	return ensureCell(&vm.stack[frame.basePointer+index])
+}
+
+func (vm *VM) setFree(cl *object.Closure, index int, val object.Object) {
+	setCellValue(&cl.Free[index], val)
+}
+
+func (vm *VM) ensureFreeCell(cl *object.Closure, index int) *object.Cell {
+	return ensureCell(&cl.Free[index])
 }
 
 func isTruthy(obj object.Object) bool {

@@ -94,6 +94,74 @@ func TestConstStatements(t *testing.T) {
 	}
 }
 
+func TestAssignStatements(t *testing.T) {
+	tests := []struct {
+		input              string
+		expectedIdentifier string
+		expectedValue      interface{}
+	}{
+		{"x = 5;", "x", 5},
+		{"y = true;", "y", true},
+		{"foobar = y;", "foobar", "y"},
+		{"x = 5", "x", 5},
+	}
+
+	for _, tt := range tests {
+		l := lexer.New(tt.input)
+		p := New(l)
+		program := p.ParseProgram()
+
+		checkParserErrors(t, p)
+
+		if len(program.Statements) != 1 {
+			t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+		}
+
+		stmt := program.Statements[0]
+		if !testAssignStatement(t, stmt, tt.expectedIdentifier) {
+			return
+		}
+
+		val := stmt.(*ast.AssignStatement).Value
+		if !testLiteralExpression(t, val, tt.expectedValue) {
+			return
+		}
+	}
+
+	program, errs := Parse("x = 1 + 2;")
+	if len(errs) != 0 {
+		t.Fatalf("Parse returned errors: %v", errs)
+	}
+	if got := program.String(); got != "x = (1 + 2);" {
+		t.Fatalf("program.String() = %q, want %q", got, "x = (1 + 2);")
+	}
+
+	program, errs = Parse("let x = 1;")
+	if len(errs) != 0 {
+		t.Fatalf("Parse returned errors: %v", errs)
+	}
+	if _, ok := program.Statements[0].(*ast.LetStatement); !ok {
+		t.Fatalf("let x = 1; parsed as %T, want *ast.LetStatement", program.Statements[0])
+	}
+
+	program, errs = Parse("x == 2;")
+	if len(errs) != 0 {
+		t.Fatalf("Parse returned errors: %v", errs)
+	}
+	stmt, ok := program.Statements[0].(*ast.ExpressionStatement)
+	if !ok {
+		t.Fatalf("x == 2; parsed as %T, want *ast.ExpressionStatement", program.Statements[0])
+	}
+	if _, ok := stmt.Expression.(*ast.InfixExpression); !ok {
+		t.Fatalf("x == 2; expression is %T, want *ast.InfixExpression", stmt.Expression)
+	}
+
+	_, errs = Parse("x = ;")
+	if len(errs) == 0 {
+		t.Fatal("expected parse errors for invalid assignment")
+	}
+}
+
 func TestReturnStatements(t *testing.T) {
 	tests := []struct {
 		input         string
@@ -1070,6 +1138,31 @@ func testLetStatement(t *testing.T, stmt ast.Statement, name string) bool {
 
 	if letStmt.Name.TokenLiteral() != name {
 		t.Errorf("letStmt.Name.TokenLiteral not '%s'. Got: %s", name, letStmt.Name.TokenLiteral())
+		return false
+	}
+
+	return true
+}
+
+func testAssignStatement(t *testing.T, stmt ast.Statement, name string) bool {
+	if stmt.TokenLiteral() != name {
+		t.Errorf("stmt.TokenLiteral not %q. Got: %q", name, stmt.TokenLiteral())
+		return false
+	}
+
+	assignStmt, ok := stmt.(*ast.AssignStatement)
+	if !ok {
+		t.Errorf("stmt is not an *ast.AssignStatement. Got: %T", stmt)
+		return false
+	}
+
+	if assignStmt.Name.Value != name {
+		t.Errorf("assignStmt.Name.Value not '%s'. Got: %s", name, assignStmt.Name.Value)
+		return false
+	}
+
+	if assignStmt.Name.TokenLiteral() != name {
+		t.Errorf("assignStmt.Name.TokenLiteral not '%s'. Got: %s", name, assignStmt.Name.TokenLiteral())
 		return false
 	}
 

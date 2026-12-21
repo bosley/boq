@@ -19,6 +19,7 @@ const (
 	HashObj             = "HASH"
 	CompiledFunctionObj = "COMPILED_FUNCTION_OBJ"
 	ClosureObj          = "CLOSURE"
+	CellObj             = "CELL"
 )
 
 // Object represents monkey's object system. Every value in monkey-lang
