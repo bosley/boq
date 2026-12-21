@@ -20,10 +20,13 @@ copy_extension_files() {
   local ext_dir="$1"
 
   mkdir -p "$ext_dir/syntaxes"
+  mkdir -p "$ext_dir/icons"
 
   cp "$SCRIPT_DIR/vscode/package.json" "$ext_dir/"
   cp "$SCRIPT_DIR/vscode/language-configuration.json" "$ext_dir/"
   cp "$SCRIPT_DIR/vscode/syntaxes/boq.tmLanguage.json" "$ext_dir/syntaxes/"
+  cp "$SCRIPT_DIR/icons/boq-icon-light.png" "$ext_dir/icons/"
+  cp "$SCRIPT_DIR/icons/boq-icon-dark.png" "$ext_dir/icons/"
 }
 
 # Cursor keeps the first registered grammar for a scope. An older

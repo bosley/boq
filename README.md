@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="tools/syntax/icons/boq-readme.png" alt="Boq" width="128">
+</p>
+<br>
+
 # Boq
 
 Boq is a small programming language with a Go implementation. Source files use the `.boq` extension. The `boqc` driver compiles a program and runs it on a bytecode VM.
