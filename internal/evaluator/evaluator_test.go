@@ -316,6 +316,127 @@ func TestLetStatements(t *testing.T) {
 	}
 }
 
+func TestForLoops(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected interface{}
+	}{
+		{`
+			let sum = 0;
+			for (let x = 1; x < 5; x = x + 1) {
+				sum = sum + x;
+			}
+			sum;
+		`, 10},
+		{`
+			let x = 0;
+			let sum = 0;
+			for (x = 1; x < 4; x++) {
+				sum = sum + x;
+			}
+			sum;
+		`, 6},
+		{`
+			let sum = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 2; j = j + 1) {
+					sum = sum + 1;
+				}
+			}
+			sum;
+		`, 6},
+		{`
+			let f = func() {
+				for (let x = 0; x < 10; x = x + 1) {
+					if (x == 3) {
+						return x;
+					}
+				}
+				return 0;
+			};
+			f();
+		`, 3},
+		{`
+			let n = 0;
+			for (let x = 0; x < 3; x = x + 1) {
+				let x = 10;
+				n = n + 1;
+			}
+			n;
+		`, 3},
+		{`
+			for (let x = 1; x < 2; x = x + 1) { }
+			x;
+		`, "Line 3: Identifier not found: x"},
+	}
+
+	for _, tt := range tests {
+		evaluated := testEval(tt.input)
+		switch expected := tt.expected.(type) {
+		case int:
+			testIntegerObject(t, evaluated, int64(expected))
+		case string:
+			testErrorObject(t, evaluated, expected)
+		}
+	}
+}
+
+func TestBlockScope(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected interface{}
+	}{
+		{`
+			let x = 1;
+			if (true) {
+				x = 2;
+			}
+			x;
+		`, 2},
+		{`
+			let x = 1;
+			let y = 0;
+			if (true) {
+				let x = 2;
+				y = x;
+			}
+			x + y;
+		`, 3},
+		{`
+			if (true) {
+				let x = 1;
+			}
+			x;
+		`, "Line 5: Identifier not found: x"},
+		{`
+			if (false) {
+				let x = 1;
+			} else {
+				let x = 2;
+			}
+			x;
+		`, "Line 7: Identifier not found: x"},
+		{`
+			let f = func() { 0 };
+			if (true) {
+				let x = 5;
+				f = func() { x };
+			}
+			f();
+		`, 5},
+	}
+
+	for _, tt := range tests {
+		evaluated := testEval(tt.input)
+		switch expected := tt.expected.(type) {
+		case int:
+			testIntegerObject(t, evaluated, int64(expected))
+		case string:
+			testErrorObject(t, evaluated, expected)
+		}
+	}
+}
+
 func TestAssignStatements(t *testing.T) {
 	tests := []struct {
 		input    string

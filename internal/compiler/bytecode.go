@@ -3,6 +3,7 @@ package compiler
 import (
 	"encoding/gob"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/bosley/boq/internal/code"
@@ -14,6 +15,7 @@ import (
 type Bytecode struct {
 	Instructions code.Instructions
 	Constants    []object.Object
+	NumLocals    int
 }
 
 // Save writes the bytecode (Instructions and Constants) to a file
@@ -33,6 +35,10 @@ func (b *Bytecode) Save(filename string) error {
 
 	if err := encoder.Encode(b.Constants); err != nil {
 		return fmt.Errorf("failed to encode constants: %w", err)
+	}
+
+	if err := encoder.Encode(b.NumLocals); err != nil {
+		return fmt.Errorf("failed to encode locals: %w", err)
 	}
 
 	return nil
@@ -61,6 +67,15 @@ func (b *Bytecode) Load(filename string) error {
 		return fmt.Errorf("failed to decode constants: %w", err)
 	}
 	b.Constants = constants
+
+	var numLocals int
+	if err := decoder.Decode(&numLocals); err != nil {
+		if err != io.EOF {
+			return fmt.Errorf("failed to decode locals: %w", err)
+		}
+		numLocals = 0
+	}
+	b.NumLocals = numLocals
 
 	return nil
 }

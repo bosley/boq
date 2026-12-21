@@ -254,6 +254,44 @@ func TestMultiLineCommentCountsNewlines(t *testing.T) {
 	}
 }
 
+func TestForKeyword(t *testing.T) {
+	l := New("for (let x = 1; x < 2; x++) { x }")
+
+	tests := []struct {
+		expectedType    token.Type
+		expectedLiteral string
+	}{
+		{token.For, "for"},
+		{token.LeftParen, "("},
+		{token.Let, "let"},
+		{token.Identifier, "x"},
+		{token.Equal, "="},
+		{token.Integer, "1"},
+		{token.Semicolon, ";"},
+		{token.Identifier, "x"},
+		{token.Less, "<"},
+		{token.Integer, "2"},
+		{token.Semicolon, ";"},
+		{token.Identifier, "x"},
+		{token.PlusPlus, "++"},
+		{token.RightParen, ")"},
+		{token.LeftBrace, "{"},
+		{token.Identifier, "x"},
+		{token.RightBrace, "}"},
+		{token.EOF, ""},
+	}
+
+	for i, tt := range tests {
+		tok := l.NextToken()
+		if tok.Type != tt.expectedType {
+			t.Fatalf("tests[%d] - tokentype wrong. Expected: %q, Got: %q", i, tt.expectedType, tok.Type)
+		}
+		if tok.Literal != tt.expectedLiteral {
+			t.Fatalf("tests[%d] - literal wrong. Expected: %q, Got: %q", i, tt.expectedLiteral, tok.Literal)
+		}
+	}
+}
+
 func TestIllegalAmpersandAndPipe(t *testing.T) {
 	l := New("& |")
 

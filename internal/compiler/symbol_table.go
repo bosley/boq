@@ -32,8 +32,10 @@ type Symbol struct {
 type SymbolTable struct {
 	store          map[string]Symbol
 	numDefinitions int
+	numLocals      int
 	Outer          *SymbolTable
 	FreeSymbols    []Symbol
+	isBlock        bool
 }
 
 // NewSymbolTable creates and returns a pointer to a symbol table initialized with a "store"
@@ -55,6 +57,35 @@ func NewEnclosedSymbolTable(outer *SymbolTable) *SymbolTable {
 	return s
 }
 
+// NewBlockSymbolTable creates a nested block scope whose local indices continue from the
+// enclosing frame so block bindings do not collide with earlier locals.
+func NewBlockSymbolTable(outer *SymbolTable) *SymbolTable {
+	s := NewSymbolTable()
+	s.Outer = outer
+	s.isBlock = true
+	s.numDefinitions = outer.frameLocalCount()
+	return s
+}
+
+func (s *SymbolTable) frameLocalCount() int {
+	if s.isBlock || s.Outer != nil {
+		return s.numDefinitions
+	}
+	return s.numLocals
+}
+
+func (s *SymbolTable) noteLocalCount(count int) {
+	if s.isBlock || s.Outer != nil {
+		if count > s.numDefinitions {
+			s.numDefinitions = count
+		}
+		return
+	}
+	if count > s.numLocals {
+		s.numLocals = count
+	}
+}
+
 // Define takes a name and creates a symbol with the name, an index, and assigns scope. It then assigns
 // the symbol to the SymbolTable's store, increases numDefinitions and returns the symbol.
 func (s *SymbolTable) Define(name string) Symbol {
@@ -63,10 +94,10 @@ func (s *SymbolTable) Define(name string) Symbol {
 		Index: s.numDefinitions,
 	}
 
-	if s.Outer == nil {
-		symbol.Scope = GlobalScope
-	} else {
+	if s.isBlock || s.Outer != nil {
 		symbol.Scope = LocalScope
+	} else {
+		symbol.Scope = GlobalScope
 	}
 
 	s.store[name] = symbol
@@ -130,6 +161,10 @@ func (s *SymbolTable) Resolve(name string) (Symbol, bool) {
 		obj, ok = s.Outer.Resolve(name)
 		if !ok {
 			return obj, ok
+		}
+
+		if s.isBlock {
+			return obj, true
 		}
 
 		if obj.Scope == GlobalScope || obj.Scope == BuiltinScope {

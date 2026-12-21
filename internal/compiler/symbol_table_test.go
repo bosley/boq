@@ -72,6 +72,47 @@ func TestResolveGlobal(t *testing.T) {
 	}
 }
 
+func TestResolveBlock(t *testing.T) {
+	global := NewSymbolTable()
+	global.Define("a")
+
+	block := NewBlockSymbolTable(global)
+	x := block.Define("x")
+	if x.Scope != LocalScope || x.Index != 0 {
+		t.Fatalf("expected block local x at index 0, got %+v", x)
+	}
+
+	result, ok := block.Resolve("a")
+	if !ok {
+		t.Fatal("expected block to resolve outer global a")
+	}
+	if result.Scope != GlobalScope {
+		t.Fatalf("expected global a, got %+v", result)
+	}
+
+	result, ok = block.Resolve("x")
+	if !ok {
+		t.Fatal("expected block to resolve local x")
+	}
+	if result != x {
+		t.Fatalf("expected %+v, got %+v", x, result)
+	}
+
+	nested := NewBlockSymbolTable(block)
+	y := nested.Define("y")
+	if y.Index != 1 {
+		t.Fatalf("expected nested block local y at index 1, got %+v", y)
+	}
+
+	result, ok = nested.Resolve("x")
+	if !ok {
+		t.Fatal("expected nested block to resolve outer block local x")
+	}
+	if result.Scope != LocalScope || result.Index != 0 {
+		t.Fatalf("expected local x without free capture, got %+v", result)
+	}
+}
+
 func TestResolveLocal(t *testing.T) {
 	global := NewSymbolTable()
 	global.Define("a")

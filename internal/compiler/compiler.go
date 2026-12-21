@@ -62,6 +62,7 @@ func (c *Compiler) Bytecode() *Bytecode {
 	return &Bytecode{
 		Instructions: c.currentInstructions(),
 		Constants:    c.constants,
+		NumLocals:    c.symbolTable.frameLocalCount(),
 	}
 }
 
@@ -112,6 +113,17 @@ func (c *Compiler) leaveScope() code.Instructions {
 	c.symbolTable = c.symbolTable.Outer
 
 	return instructions
+}
+
+func (c *Compiler) enterBlockScope() {
+	c.symbolTable = NewBlockSymbolTable(c.symbolTable)
+}
+
+func (c *Compiler) leaveBlockScope() {
+	block := c.symbolTable
+	outer := block.Outer
+	outer.noteLocalCount(block.numDefinitions)
+	c.symbolTable = outer
 }
 
 // currentInstructions returns the instructions for the current scopes index
@@ -253,13 +265,17 @@ func (c *Compiler) Compile(node ast.Node) error {
 		// back to change this on first pass and instead fill it in on another pass
 		jumpNotTruthyPos := c.emit(code.OpJumpNotTruthy, 9999)
 
+		c.enterBlockScope()
 		err = c.Compile(node.Consequence)
+		c.leaveBlockScope()
 		if err != nil {
 			return err
 		}
 
 		if c.lastInstructionIs(code.OpPop) {
 			c.removeLastPop()
+		} else {
+			c.emit(code.OpNull)
 		}
 
 		// Emit an `OpJump` with bogus value - see similar explanation above `jumpNotTruthyPos` variable declaration
@@ -273,13 +289,17 @@ func (c *Compiler) Compile(node ast.Node) error {
 		if node.Alternative == nil {
 			c.emit(code.OpNull)
 		} else {
+			c.enterBlockScope()
 			err := c.Compile(node.Alternative)
+			c.leaveBlockScope()
 			if err != nil {
 				return err
 			}
 
 			if c.lastInstructionIs(code.OpPop) {
 				c.removeLastPop()
+			} else {
+				c.emit(code.OpNull)
 			}
 		}
 
@@ -435,7 +455,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		}
 
 		freeSymbols := c.symbolTable.FreeSymbols
-		numLocals := c.symbolTable.numDefinitions
+		numLocals := c.symbolTable.frameLocalCount()
 		instructions := c.leaveScope()
 
 		for _, s := range freeSymbols {
@@ -473,7 +493,45 @@ func (c *Compiler) Compile(node ast.Node) error {
 		}
 
 		c.emit(code.OpCall, len(node.Arguments))
+
+	case *ast.ForStatement:
+		return c.compileForStatement(node)
 	}
+
+	return nil
+}
+
+func (c *Compiler) compileForStatement(node *ast.ForStatement) error {
+	c.enterBlockScope()
+	defer c.leaveBlockScope()
+
+	if err := c.Compile(node.Init); err != nil {
+		return err
+	}
+
+	loopStart := len(c.currentInstructions())
+
+	if err := c.Compile(node.Condition); err != nil {
+		return err
+	}
+
+	jumpNotTruthyPos := c.emit(code.OpJumpNotTruthy, 9999)
+
+	c.enterBlockScope()
+	err := c.Compile(node.Body)
+	c.leaveBlockScope()
+	if err != nil {
+		return err
+	}
+
+	if err := c.Compile(node.Post); err != nil {
+		return err
+	}
+
+	c.emit(code.OpJump, loopStart)
+
+	afterLoopPos := len(c.currentInstructions())
+	c.changeOperand(jumpNotTruthyPos, afterLoopPos)
 
 	return nil
 }

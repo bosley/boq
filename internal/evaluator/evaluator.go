@@ -65,6 +65,9 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		env.Update(node.Name.Value, val)
 		return val
 
+	case *ast.ForStatement:
+		return evalForStatement(node, env)
+
 	// Expressions
 	case *ast.IntegerLiteral:
 		return &object.Integer{Value: node.Value}
@@ -345,11 +348,43 @@ func evalIfExpr(ifExpr *ast.IfExpression, env *object.Environment) object.Object
 	}
 
 	if isTruthy(condition) {
-		return Eval(ifExpr.Consequence, env)
+		return Eval(ifExpr.Consequence, object.NewEnclosedEnvironment(env))
 	} else if ifExpr.Alternative != nil {
-		return Eval(ifExpr.Alternative, env)
+		return Eval(ifExpr.Alternative, object.NewEnclosedEnvironment(env))
 	} else {
 		return Null
+	}
+}
+
+func evalForStatement(node *ast.ForStatement, env *object.Environment) object.Object {
+	loopEnv := object.NewEnclosedEnvironment(env)
+
+	initResult := Eval(node.Init, loopEnv)
+	if isError(initResult) {
+		return initResult
+	}
+
+	for {
+		condition := Eval(node.Condition, loopEnv)
+		if isError(condition) {
+			return condition
+		}
+		if !isTruthy(condition) {
+			return Null
+		}
+
+		bodyResult := Eval(node.Body, object.NewEnclosedEnvironment(loopEnv))
+		if bodyResult != nil {
+			rt := bodyResult.Type()
+			if rt == object.ReturnValueObj || rt == object.ErrorObj {
+				return bodyResult
+			}
+		}
+
+		postResult := Eval(node.Post, loopEnv)
+		if isError(postResult) {
+			return postResult
+		}
 	}
 }
 

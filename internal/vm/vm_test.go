@@ -136,6 +136,124 @@ func TestGlobalLetStatements(t *testing.T) {
 	runVMTests(t, tests)
 }
 
+func TestForLoops(t *testing.T) {
+	tests := []vmTestCase{
+		{`
+			let sum = 0;
+			for (let x = 1; x < 5; x = x + 1) {
+				sum = sum + x;
+			}
+			sum;
+		`, 10},
+		{`
+			let x = 0;
+			let sum = 0;
+			for (x = 1; x < 4; x++) {
+				sum = sum + x;
+			}
+			sum;
+		`, 6},
+		{`
+			let sum = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 2; j = j + 1) {
+					sum = sum + 1;
+				}
+			}
+			sum;
+		`, 6},
+		{`
+			let f = func() {
+				for (let x = 0; x < 10; x = x + 1) {
+					if (x == 3) {
+						return x;
+					}
+				}
+				return 0;
+			};
+			f();
+		`, 3},
+		{`
+			let n = 0;
+			for (let x = 0; x < 3; x = x + 1) {
+				let x = 10;
+				n = n + 1;
+			}
+			n;
+		`, 3},
+	}
+
+	runVMTests(t, tests)
+
+	program := parse(`
+		for (let x = 1; x < 2; x = x + 1) { }
+		x
+	`)
+	comp := compiler.New()
+	if err := comp.Compile(program); err == nil {
+		t.Fatal("expected compiler error for loop binding used after the loop")
+	}
+}
+
+func TestBlockScope(t *testing.T) {
+	tests := []vmTestCase{
+		{`
+			let x = 1;
+			if (true) {
+				x = 2;
+			}
+			x;
+		`, 2},
+		{`
+			let x = 1;
+			let y = 0;
+			if (true) {
+				let x = 2;
+				y = x;
+			}
+			x + y;
+		`, 3},
+		{`
+			if (true) {
+				let x = 5;
+				x
+			}
+		`, 5},
+		{`
+			let f = func() { 0 };
+			if (true) {
+				let x = 5;
+				f = func() { x };
+			}
+			f();
+		`, 5},
+		{`
+			let f = func() {
+				let n = 1;
+				if (true) {
+					let n = 2;
+					n;
+				}
+				n;
+			};
+			f();
+		`, 1},
+	}
+
+	runVMTests(t, tests)
+
+	for _, input := range []string{
+		"if (true) { let x = 1; } x",
+		"if (false) { let x = 1; } else { let x = 2; } x",
+	} {
+		program := parse(input)
+		comp := compiler.New()
+		if err := comp.Compile(program); err == nil {
+			t.Fatalf("expected compiler error for %q", input)
+		}
+	}
+}
+
 func TestAssignStatements(t *testing.T) {
 	tests := []vmTestCase{
 		{"let x = 1; x = 2; x", 2},

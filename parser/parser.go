@@ -152,6 +152,8 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseConstStatement()
 	case token.Return:
 		return p.parseReturnStatement()
+	case token.For:
+		return p.parseForStatement()
 	case token.Identifier:
 		if p.peekTokenTypeIs(token.Equal) {
 			return p.parseAssignStatement()
@@ -322,6 +324,70 @@ func (p *Parser) parseReturnStatement() *ast.ReturnStatement {
 	if p.peekTokenTypeIs(token.Semicolon) {
 		p.nextToken()
 	}
+
+	return stmt
+}
+
+func (p *Parser) parseForStatement() *ast.ForStatement {
+	stmt := &ast.ForStatement{Token: p.currentToken}
+
+	if !p.expectPeekType(token.LeftParen) {
+		return nil
+	}
+
+	p.nextToken()
+
+	switch {
+	case p.currentTokenTypeIs(token.Let):
+		stmt.Init = p.parseLetStatement()
+	case p.currentTokenTypeIs(token.Identifier) && p.peekTokenTypeIs(token.Equal):
+		stmt.Init = p.parseAssignStatement()
+	default:
+		msg := fmt.Sprintf("Line %d: Expected for-loop initializer to be a let binding or assignment, got: %s", p.currentToken.Line, p.currentToken.Type)
+		p.errors = append(p.errors, msg)
+		return nil
+	}
+
+	if stmt.Init == nil {
+		return nil
+	}
+
+	if !p.currentTokenTypeIs(token.Semicolon) {
+		p.peekError(token.Semicolon)
+		return nil
+	}
+
+	p.nextToken()
+	stmt.Condition = p.parseExpr(Lowest)
+	if stmt.Condition == nil {
+		return nil
+	}
+
+	if !p.expectPeekType(token.Semicolon) {
+		return nil
+	}
+
+	p.nextToken()
+
+	if p.currentTokenTypeIs(token.Identifier) && p.peekTokenTypeIs(token.Equal) {
+		stmt.Post = p.parseAssignStatement()
+	} else {
+		stmt.Post = p.parseExprStatement()
+	}
+
+	if stmt.Post == nil {
+		return nil
+	}
+
+	if !p.expectPeekType(token.RightParen) {
+		return nil
+	}
+
+	if !p.expectPeekType(token.LeftBrace) {
+		return nil
+	}
+
+	stmt.Body = p.parseBlockStatement()
 
 	return stmt
 }

@@ -94,6 +94,62 @@ func TestConstStatements(t *testing.T) {
 	}
 }
 
+func TestForStatement(t *testing.T) {
+	input := `for (let x = 1; x < 100; x = x + 1) { x }`
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+	}
+
+	stmt, ok := program.Statements[0].(*ast.ForStatement)
+	if !ok {
+		t.Fatalf("program.Statements[0] is not *ast.ForStatement. Got: %T", program.Statements[0])
+	}
+
+	if !testLetStatement(t, stmt.Init, "x") {
+		return
+	}
+	if !testInfixExpression(t, stmt.Condition, "x", "<", 100) {
+		return
+	}
+	if !testAssignStatement(t, stmt.Post, "x") {
+		return
+	}
+	if len(stmt.Body.Statements) != 1 {
+		t.Fatalf("for body does not contain 1 statement. Got: %d", len(stmt.Body.Statements))
+	}
+
+	input = `for (x = 1; x < 3; x++) { x }`
+	l = lexer.New(input)
+	p = New(l)
+	program = p.ParseProgram()
+	checkParserErrors(t, p)
+
+	stmt, ok = program.Statements[0].(*ast.ForStatement)
+	if !ok {
+		t.Fatalf("assignment-init for parsed as %T, want *ast.ForStatement", program.Statements[0])
+	}
+	if !testAssignStatement(t, stmt.Init, "x") {
+		return
+	}
+	post, ok := stmt.Post.(*ast.ExpressionStatement)
+	if !ok {
+		t.Fatalf("postfix for post is %T, want *ast.ExpressionStatement", stmt.Post)
+	}
+	if _, ok := post.Expression.(*ast.PostfixExpression); !ok {
+		t.Fatalf("postfix for post expression is %T, want *ast.PostfixExpression", post.Expression)
+	}
+
+	_, errs := Parse("for (let x = 1 x < 2; x++) { x }")
+	if len(errs) == 0 {
+		t.Fatal("expected parse errors for for-loop missing initializer semicolon")
+	}
+}
+
 func TestAssignStatements(t *testing.T) {
 	tests := []struct {
 		input              string

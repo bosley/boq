@@ -50,6 +50,7 @@ const (
 	If       = "IF"
 	Else     = "ELSE"
 	Return   = "RETURN"
+	For      = "FOR"
 )
 
 // Type is a type alias for a string
@@ -71,6 +72,7 @@ var keywords = map[string]Type{
 	"if":     If,
 	"else":   Else,
 	"return": Return,
+	"for":    For,
 }
 
 // LookupIdentifier checks our keywords map for the scanned keyword. If it finds one, then

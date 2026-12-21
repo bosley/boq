@@ -481,6 +481,60 @@ func TestReturnStatement(t *testing.T) {
 	}
 }
 
+func TestForStatement(t *testing.T) {
+	stmt := &ForStatement{
+		Token: token.Token{Type: token.For, Literal: "for"},
+		Init: &LetStatement{
+			Token: token.Token{Type: token.Let, Literal: "let"},
+			Name: &Identifier{
+				Token: token.Token{Type: token.Identifier, Literal: "x"},
+				Value: "x",
+			},
+			Value: &IntegerLiteral{
+				Token: token.Token{Type: token.Integer, Literal: "1"},
+				Value: 1,
+			},
+		},
+		Condition: &InfixExpression{
+			Token:    token.Token{Type: token.Less, Literal: "<"},
+			Left:     &Identifier{Token: token.Token{Type: token.Identifier, Literal: "x"}, Value: "x"},
+			Operator: "<",
+			Right:    &IntegerLiteral{Token: token.Token{Type: token.Integer, Literal: "100"}, Value: 100},
+		},
+		Post: &AssignStatement{
+			Token: token.Token{Type: token.Identifier, Literal: "x"},
+			Name:  &Identifier{Token: token.Token{Type: token.Identifier, Literal: "x"}, Value: "x"},
+			Value: &InfixExpression{
+				Token:    token.Token{Type: token.Plus, Literal: "+"},
+				Left:     &Identifier{Token: token.Token{Type: token.Identifier, Literal: "x"}, Value: "x"},
+				Operator: "+",
+				Right:    &IntegerLiteral{Token: token.Token{Type: token.Integer, Literal: "1"}, Value: 1},
+			},
+		},
+		Body: &BlockStatement{
+			Token: token.Token{Type: token.LeftBrace, Literal: "{"},
+			Statements: []Statement{
+				&ExpressionStatement{
+					Token: token.Token{Type: token.Identifier, Literal: "x"},
+					Expression: &Identifier{
+						Token: token.Token{Type: token.Identifier, Literal: "x"},
+						Value: "x",
+					},
+				},
+			},
+		},
+	}
+
+	if stmt.TokenLiteral() != "for" {
+		t.Errorf("Wrong TokenLiteral for ForStatement. Expected: 'for'. Got: %s", stmt.TokenLiteral())
+	}
+
+	want := "for (let x = 1; (x < 100); x = (x + 1);) x"
+	if stmt.String() != want {
+		t.Errorf("Wrong String representation for ForStatement. Expected: %q. Got: %q", want, stmt.String())
+	}
+}
+
 func TestStringLiteral(t *testing.T) {
 	sl := &StringLiteral{
 		Token: token.Token{Type: token.String, Literal: "this string is so literal"},

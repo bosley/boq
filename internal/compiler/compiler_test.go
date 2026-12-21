@@ -1422,6 +1422,73 @@ func testConstants(t *testing.T, expected []interface{}, actual []object.Object)
 	return nil
 }
 
+func TestForLoops(t *testing.T) {
+	input := `
+		let sum = 0;
+		for (let x = 1; x < 3; x = x + 1) {
+			sum = sum + x;
+		}
+	`
+	program := parse(input)
+	compiler := New()
+	if err := compiler.Compile(program); err != nil {
+		t.Fatalf("compiler error: %s", err)
+	}
+
+	bytecode := compiler.Bytecode()
+	if bytecode.NumLocals < 1 {
+		t.Fatalf("expected loop binding to allocate a main local, got NumLocals=%d", bytecode.NumLocals)
+	}
+
+	foundJump := false
+	for i := 0; i < len(bytecode.Instructions); i++ {
+		if code.Opcode(bytecode.Instructions[i]) == code.OpJump {
+			foundJump = true
+			break
+		}
+	}
+	if !foundJump {
+		t.Fatal("expected compiled for-loop to emit OpJump")
+	}
+}
+
+func TestBlockScopeLocals(t *testing.T) {
+	tests := []compilerTestCase{
+		{
+			input: `
+				if (true) {
+					let x = 1;
+					x
+				}
+			`,
+			expectedConstants: []interface{}{1},
+			expectedInstructions: []code.Instructions{
+				code.Make(code.OpTrue),
+				code.Make(code.OpJumpNotTruthy, 14),
+				code.Make(code.OpConstant, 0),
+				code.Make(code.OpSetLocal, 0),
+				code.Make(code.OpGetLocal, 0),
+				code.Make(code.OpJump, 15),
+				code.Make(code.OpNull),
+				code.Make(code.OpPop),
+			},
+		},
+	}
+
+	runCompilerTests(t, tests)
+
+	program := parse(`
+		if (true) {
+			let x = 1;
+		}
+		x
+	`)
+	compiler := New()
+	if err := compiler.Compile(program); err == nil {
+		t.Fatal("expected compiler error for if-block binding used after the block")
+	}
+}
+
 func runCompilerTests(t *testing.T, tests []compilerTestCase) {
 	t.Helper()
 

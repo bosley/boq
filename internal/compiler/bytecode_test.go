@@ -41,6 +41,9 @@ func TestBytecodeSaveLoadRoundTrip(t *testing.T) {
 	if len(loaded.Constants) != len(original.Constants) {
 		t.Fatalf("constants length: got %d, want %d", len(loaded.Constants), len(original.Constants))
 	}
+	if loaded.NumLocals != original.NumLocals {
+		t.Fatalf("locals: got %d, want %d", loaded.NumLocals, original.NumLocals)
+	}
 
 	machine := vm.New(&loaded)
 	if err := machine.Run(); err != nil {
