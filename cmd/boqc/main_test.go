@@ -29,6 +29,20 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestCLIRunFSExample(t *testing.T) {
+	root := repoRoot(t)
+	work := filepath.Join(root, "examples", "fs", "work")
+	t.Cleanup(func() { _ = os.RemoveAll(work) })
+
+	stdout, stderr, code := runBoqcDir(t, root, filepath.Join("examples", "fs", "main.boq"))
+	if code != 0 {
+		t.Fatalf("exit %d stderr=%q", code, stderr)
+	}
+	if !strings.Contains(stdout, "hello\nfrom\ntrue\nhello from fs\n") {
+		t.Fatalf("stdout = %q", stdout)
+	}
+}
+
 func TestCLIRunSourceFile(t *testing.T) {
 	root := repoRoot(t)
 	stdout, stderr, code := runBoqc(t, filepath.Join(root, "examples", "env.boq"))
@@ -362,8 +376,16 @@ func TestCLIRuntimeError(t *testing.T) {
 
 func runBoqc(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
+	return runBoqcDir(t, "", args...)
+}
+
+func runBoqcDir(t *testing.T, dir string, args ...string) (string, string, int) {
+	t.Helper()
 
 	cmd := exec.Command(boqcBin, args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

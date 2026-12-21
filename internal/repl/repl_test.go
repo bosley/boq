@@ -28,3 +28,13 @@ func TestREPLPersistsBindingsAndRecoversFromParseError(t *testing.T) {
 		t.Fatalf("expected persisted binding to print 3, got %q", got)
 	}
 }
+
+func TestREPLUseFS(t *testing.T) {
+	in := strings.NewReader("use(\"fs\");\nfs.exists(\".\");\n")
+	var out bytes.Buffer
+	Start(in, &out)
+	got := out.String()
+	if !strings.Contains(got, "true") {
+		t.Fatalf("expected fs.exists to print true, got %q", got)
+	}
+}

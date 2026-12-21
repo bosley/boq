@@ -31,6 +31,8 @@ func objectToValue(obj object.Object) Value {
 		return NewBool(o.Value)
 	case *object.String:
 		return NewString(o.Value)
+	case *object.Bytes:
+		return NewBytes(o.Value)
 	case *object.Null:
 		return NullValue()
 	case *object.Array:
@@ -61,6 +63,12 @@ func objectToValue(obj object.Object) Value {
 			members[name] = objectToValue(val)
 		}
 		return &Env{members: members}
+	case *object.HostObject:
+		members := make(map[string]Value, len(o.Members))
+		for name, val := range o.Members {
+			members[name] = objectToValue(val)
+		}
+		return &HostObject{kind: o.Kind, label: o.Label, members: members}
 	case *object.Error:
 		return Errorf("%s", o.Message)
 	case *object.Builtin, *object.HostFunction, *object.Closure, *object.Function:
@@ -127,6 +135,8 @@ func valueToObject(v Value) object.Object {
 		return &object.Boolean{Value: val.Value}
 	case *String:
 		return &object.String{Value: val.Value}
+	case *Bytes:
+		return object.NewBytesCopy(val.Value)
 	case *Null:
 		return &object.Null{}
 	case *Array:
@@ -155,6 +165,12 @@ func valueToObject(v Value) object.Object {
 			cells[name] = &object.Cell{Value: valueToObject(member)}
 		}
 		return object.NewEnvFromCells(cells, nil)
+	case *HostObject:
+		members := make(map[string]object.Object, len(val.members))
+		for name, member := range val.members {
+			members[name] = valueToObject(member)
+		}
+		return object.NewHostObject(val.kind, val.label, nil, members)
 	case *HostError:
 		return &object.Error{Message: val.Message}
 	case *Callable:
@@ -350,6 +366,13 @@ func objectToGo(obj object.Object, target reflect.Type) (reflect.Value, error) {
 		v.SetFloat(f)
 		return v, nil
 	case reflect.Slice:
+		if target.Elem().Kind() == reflect.Uint8 {
+			payload, err := objectAsBytes(obj)
+			if err != nil {
+				return reflect.Value{}, kindError(target, obj)
+			}
+			return reflect.ValueOf(payload).Convert(target), nil
+		}
 		arr, ok := obj.(*object.Array)
 		if !ok {
 			return reflect.Value{}, kindError(target, obj)
@@ -478,6 +501,12 @@ func goValueToObject(v reflect.Value) (object.Object, error) {
 	case reflect.Float32, reflect.Float64:
 		return &object.Float{Value: v.Float()}, nil
 	case reflect.Slice, reflect.Array:
+		if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
+			if v.IsNil() {
+				return &object.Bytes{Value: []byte{}}, nil
+			}
+			return object.NewBytesCopy(v.Bytes()), nil
+		}
 		elements := make([]object.Object, v.Len())
 		for i := 0; i < v.Len(); i++ {
 			el, err := goValueToObject(v.Index(i))
@@ -521,6 +550,19 @@ func unwrapObject(obj object.Object) object.Object {
 	return obj
 }
 
+func objectAsBytes(obj object.Object) ([]byte, error) {
+	switch v := obj.(type) {
+	case *object.Bytes:
+		out := make([]byte, len(v.Value))
+		copy(out, v.Value)
+		return out, nil
+	case *object.String:
+		return []byte(v.Value), nil
+	default:
+		return nil, fmt.Errorf("not bytes")
+	}
+}
+
 func objectAsInt64(obj object.Object) (int64, error) {
 	n, ok := obj.(*object.Integer)
 	if !ok {
@@ -559,6 +601,9 @@ func goTypeName(t reflect.Type) string {
 	case reflect.Float32, reflect.Float64:
 		return "float"
 	case reflect.Slice, reflect.Array:
+		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			return "bytes"
+		}
 		return "array"
 	case reflect.Map:
 		return "hash"
@@ -580,6 +625,8 @@ func objectKindName(obj object.Object) string {
 		return "boolean"
 	case *object.String:
 		return "string"
+	case *object.Bytes:
+		return "bytes"
 	case *object.Null:
 		return "null"
 	case *object.Array:
@@ -588,6 +635,8 @@ func objectKindName(obj object.Object) string {
 		return "hash"
 	case *object.Env:
 		return "env"
+	case *object.HostObject:
+		return "host object"
 	case *object.Builtin, *object.HostFunction, *object.Closure, *object.Function:
 		return "callable"
 	case *object.Error:

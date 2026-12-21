@@ -9,6 +9,7 @@ import (
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/evaluator"
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/stdlib"
 	"github.com/bosley/boq/internal/vm"
 	"github.com/bosley/boq/parser"
 )
@@ -38,6 +39,16 @@ func RunVM(t *testing.T, source, dir string) Result {
 
 func RunVMHost(t *testing.T, source, dir string, host map[string]object.Object) Result {
 	t.Helper()
+	return RunVMHostModules(t, source, dir, host, nil, nil)
+}
+
+func RunVMStdlib(t *testing.T, source, dir string) Result {
+	t.Helper()
+	return RunVMHostModules(t, source, dir, nil, stdlib.Names(), stdlib.Modules())
+}
+
+func RunVMHostModules(t *testing.T, source, dir string, host map[string]object.Object, moduleNames []string, modules map[string]object.Object) Result {
+	t.Helper()
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
@@ -45,11 +56,12 @@ func RunVMHost(t *testing.T, source, dir string, host map[string]object.Object) 
 	}
 
 	comp := compiler.NewWithDir(dir)
+	comp.SetModules(moduleNames)
 	if err := comp.Compile(program); err != nil {
 		return Result{Err: err.Error()}
 	}
 
-	machine := vm.NewWithExterns(comp.Bytecode(), host)
+	machine := vm.NewWithHost(comp.Bytecode(), host, modules)
 	var runErr error
 	stdout := CapturePrint(t, func() {
 		runErr = machine.Run()
@@ -68,6 +80,16 @@ func RunEval(t *testing.T, source, dir string) Result {
 
 func RunEvalHost(t *testing.T, source, dir string, host map[string]object.Object) Result {
 	t.Helper()
+	return RunEvalHostModules(t, source, dir, host, nil)
+}
+
+func RunEvalStdlib(t *testing.T, source, dir string) Result {
+	t.Helper()
+	return RunEvalHostModules(t, source, dir, nil, stdlib.Modules())
+}
+
+func RunEvalHostModules(t *testing.T, source, dir string, host map[string]object.Object, modules map[string]object.Object) Result {
+	t.Helper()
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
@@ -76,7 +98,7 @@ func RunEvalHost(t *testing.T, source, dir string, host map[string]object.Object
 
 	var evaluated object.Object
 	stdout := CapturePrint(t, func() {
-		evaluated = evaluator.EvalWithHost(program, object.NewEnvironment(), dir, host)
+		evaluated = evaluator.EvalWithHostModules(program, object.NewEnvironment(), dir, host, modules)
 	})
 	if evaluated != nil && evaluated.Type() == object.ErrorObj {
 		return Result{Stdout: stdout, Err: evaluated.(*object.Error).Message}

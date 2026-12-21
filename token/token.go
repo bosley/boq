@@ -58,6 +58,7 @@ const (
 	Env      = "ENV"
 	Export   = "EXPORT"
 	Import   = "IMPORT"
+	Use      = "USE"
 	Extern   = "EXTERN"
 	Library  = "LIBRARY"
 	App      = "APP"
@@ -92,6 +93,7 @@ var keywords = map[string]Type{
 	"env":      Env,
 	"export":   Export,
 	"import":   Import,
+	"use":      Use,
 	"extern":   Extern,
 	"library":  Library,
 	"app":      App,

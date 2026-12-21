@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 
@@ -44,6 +45,7 @@ type VM struct {
 	imported      *object.Env
 	externs       []string
 	host          map[string]object.Object
+	modules       map[string]object.Object
 }
 
 // New initializers and returns a pointer to a VM. It takes bytecode and sets the bytecode's instructions
@@ -77,8 +79,19 @@ func New(bytecode *compiler.Bytecode) *VM {
 
 // NewWithExterns creates a VM that resolves declared extern names from host.
 func NewWithExterns(bytecode *compiler.Bytecode, host map[string]object.Object) *VM {
+	return NewWithHost(bytecode, host, nil)
+}
+
+// NewWithModules creates a VM that resolves native modules from the given table.
+func NewWithModules(bytecode *compiler.Bytecode, modules map[string]object.Object) *VM {
+	return NewWithHost(bytecode, nil, modules)
+}
+
+// NewWithHost creates a VM that resolves externs and native modules.
+func NewWithHost(bytecode *compiler.Bytecode, host map[string]object.Object, modules map[string]object.Object) *VM {
 	machine := New(bytecode)
 	machine.host = host
+	machine.modules = modules
 	return machine
 }
 
@@ -436,6 +449,13 @@ func (vm *VM) runFrames(minFrames int) error {
 			if err := vm.executeGetExtern(int(externIndex)); err != nil {
 				return err
 			}
+
+		case code.OpGetModule:
+			constIndex := code.ReadUint16(ins[ip+1:])
+			vm.currentFrame().ip += 2
+			if err := vm.executeGetModule(int(constIndex)); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -473,6 +493,8 @@ func (vm *VM) executeBinaryOperation(op code.Opcode) error {
 		return vm.executeBinaryFloatOperation(op, left, right)
 	case leftType == object.StringObj && rightType == object.StringObj:
 		return vm.executeBinaryStringOperation(op, left, right)
+	case leftType == object.BytesObj && rightType == object.BytesObj:
+		return vm.executeBinaryBytesOperation(op, left, right)
 	}
 
 	return fmt.Errorf("unsupported types for binary operation: %s %s", leftType, rightType)
@@ -549,6 +571,19 @@ func (vm *VM) executeBinaryStringOperation(op code.Opcode, left, right object.Ob
 	return vm.push(&object.String{Value: leftValue + rightValue})
 }
 
+func (vm *VM) executeBinaryBytesOperation(op code.Opcode, left, right object.Object) error {
+	if op != code.OpAdd {
+		return fmt.Errorf("unknown Bytes operator %d", op)
+	}
+
+	leftValue := left.(*object.Bytes).Value
+	rightValue := right.(*object.Bytes).Value
+	out := make([]byte, 0, len(leftValue)+len(rightValue))
+	out = append(out, leftValue...)
+	out = append(out, rightValue...)
+	return vm.push(&object.Bytes{Value: out})
+}
+
 func (vm *VM) executeComparison(op code.Opcode) error {
 	right := vm.pop()
 	left := vm.pop()
@@ -566,10 +601,16 @@ func (vm *VM) executeComparison(op code.Opcode) error {
 		if right.Type() == object.StringObj && left.Type() == object.StringObj {
 			return vm.push(nativeBoolToBooleanObj(right.Inspect() == left.Inspect()))
 		}
+		if right.Type() == object.BytesObj && left.Type() == object.BytesObj {
+			return vm.push(nativeBoolToBooleanObj(bytes.Equal(left.(*object.Bytes).Value, right.(*object.Bytes).Value)))
+		}
 		return vm.push(nativeBoolToBooleanObj(right == left))
 	case code.OpNotEqual:
 		if right.Type() == object.StringObj && left.Type() == object.StringObj {
 			return vm.push(nativeBoolToBooleanObj(right.Inspect() != left.Inspect()))
+		}
+		if right.Type() == object.BytesObj && left.Type() == object.BytesObj {
+			return vm.push(nativeBoolToBooleanObj(!bytes.Equal(left.(*object.Bytes).Value, right.(*object.Bytes).Value)))
 		}
 		return vm.push(nativeBoolToBooleanObj(right != left))
 	default:
@@ -672,6 +713,8 @@ func coerceObjToNativeBool(o object.Object) bool {
 		return len(obj.Elements) > 0
 	case *object.Hash:
 		return len(obj.Pairs) > 0
+	case *object.Bytes:
+		return len(obj.Value) > 0
 	default:
 		return true
 	}
@@ -795,11 +838,23 @@ func (vm *VM) executeIndexExpr(left, index object.Object) error {
 	switch {
 	case left.Type() == object.ArrayObj && index.Type() == object.IntegerObj:
 		return vm.executeArrayIndex(left, index)
+	case left.Type() == object.BytesObj && index.Type() == object.IntegerObj:
+		return vm.executeBytesIndex(left, index)
 	case left.Type() == object.HashObj:
 		return vm.executeHashIndex(left, index)
 	default:
 		return fmt.Errorf("index operator not supported: %s", left.Type())
 	}
+}
+
+func (vm *VM) executeBytesIndex(payload, index object.Object) error {
+	bytesObject := payload.(*object.Bytes)
+	i := index.(*object.Integer).Value
+	max := int64(len(bytesObject.Value) - 1)
+	if i < 0 || i > max {
+		return vm.push(Null)
+	}
+	return vm.push(&object.Integer{Value: int64(bytesObject.Value[i])})
 }
 
 func (vm *VM) executeArrayIndex(array, index object.Object) error {
@@ -899,6 +954,9 @@ func (vm *VM) callBuiltin(builtin *object.Builtin, numArgs int) error {
 	result := builtin.Fn(args...)
 	vm.sp = vm.sp - numArgs - 1
 
+	if err := haltIfError(result); err != nil {
+		return err
+	}
 	if result != nil {
 		vm.push(result)
 	} else {
@@ -913,12 +971,22 @@ func (vm *VM) callHostFunction(fn *object.HostFunction, numArgs int) error {
 	result := fn.Fn(args...)
 	vm.sp = vm.sp - numArgs - 1
 
+	if err := haltIfError(result); err != nil {
+		return err
+	}
 	if result != nil {
 		vm.push(result)
 	} else {
 		vm.push(Null)
 	}
 
+	return nil
+}
+
+func haltIfError(result object.Object) error {
+	if errObj, ok := result.(*object.Error); ok {
+		return fmt.Errorf("%s", errObj.Message)
+	}
 	return nil
 }
 
@@ -934,6 +1002,22 @@ func (vm *VM) executeGetExtern(index int) error {
 	val, ok := vm.host[name]
 	if !ok {
 		return fmt.Errorf("unresolved extern %s", name)
+	}
+	return vm.push(val)
+}
+
+func (vm *VM) executeGetModule(constIndex int) error {
+	nameObj := vm.currentConstants()[constIndex]
+	name, ok := nameObj.(*object.String)
+	if !ok {
+		return fmt.Errorf("module name must be a string")
+	}
+	if vm.modules == nil {
+		return fmt.Errorf("unresolved module %s", name.Value)
+	}
+	val, found := vm.modules[name.Value]
+	if !found {
+		return fmt.Errorf("unresolved module %s", name.Value)
 	}
 	return vm.push(val)
 }
@@ -1036,12 +1120,12 @@ func (vm *VM) executeMember() error {
 		return fmt.Errorf("member name must be a string")
 	}
 
-	envObj, ok := left.(*object.Env)
+	getter, ok := left.(object.MemberGetter)
 	if !ok {
 		return fmt.Errorf("member access not supported on %s", left.Type())
 	}
 
-	val, err := envObj.GetMember(name.Value)
+	val, err := getter.GetMember(name.Value)
 	if err != nil {
 		return err
 	}
@@ -1183,4 +1267,9 @@ func NewWithGlobalsState(bytecode *compiler.Bytecode, s []object.Object) *VM {
 // SetExterns attaches a host table used to resolve declared extern names.
 func (vm *VM) SetExterns(host map[string]object.Object) {
 	vm.host = host
+}
+
+// SetModules attaches native module environments used by `use`.
+func (vm *VM) SetModules(modules map[string]object.Object) {
+	vm.modules = modules
 }

@@ -881,67 +881,61 @@ func TestBuiltinFunctions(t *testing.T) {
 		{`len("")`, 0},
 		{`len("four")`, 4},
 		{`len("hello world")`, 11},
-		{
-			`len(1)`,
-			&object.Error{
-				Message: "Argument to `len` not supported. Got: INTEGER",
-			},
-		},
-		{`len("one", "two")`,
-			&object.Error{
-				Message: "Wrong number of arguments. Got: 2, Expected: 1",
-			},
-		},
 		{`len([1, 2, 3])`, 3},
 		{`len([])`, 0},
+		{`len(bytes("boq"))`, 3},
 		{`print("hello", "world!")`, Null},
 		{`first([1, 2, 3])`, 1},
 		{`first([])`, Null},
-		{`first(1)`,
-			&object.Error{
-				Message: "Argument to `first` must be an Array. Got: INTEGER",
-			},
-		},
 		{`last([1, 2, 3])`, 3},
 		{`last([])`, Null},
-		{`last(1)`,
-			&object.Error{
-				Message: "Argument to `last` must be an Array. Got: INTEGER",
-			},
-		},
 		{`rest([1, 2, 3])`, []int{2, 3}},
 		{`rest([])`, Null},
 		{`push([], 1)`, []int{1}},
-		{`push(1, 1)`,
-			&object.Error{
-				Message: "Argument to `push` must be an Array. Got: INTEGER",
-			},
-		},
 		{`pop([1, 2, 3])`, []int{1, 2}},
 		{`pop(["one", "two", "three"])`, []string{"one", "two"}},
 		{`pop([])`, Null},
-		{`pop([1, 2, 3], "anything else")`,
-			&object.Error{
-				Message: "Wrong number of arguments. Got: 2, Expected: 1",
-			},
-		},
-		{`split("My name is brad")`,
-			&object.Error{
-				Message: "Wrong number of arguments. Got: 1, Expected: 2",
-			},
-		},
 		{`split("My name is brad", " ")`, []string{"My", "name", "is", "brad"}},
 		{`split("", " ")`, []string{""}},
-		{`join(["My", "name", "is", "brad"])`,
-			&object.Error{
-				Message: "Wrong number of arguments. Got: 1, Expected: 2",
-			},
-		},
 		{`join(["My", "name", "is", "brad"], " ")`, "My name is brad"},
 		{`join([], " ")`, ""},
+		{`string(bytes("hi"))`, "hi"},
+		{`bytes("ab")[1]`, 98},
 	}
 
 	runVMTests(t, tests)
+}
+
+func TestBuiltinFunctionErrorsHalt(t *testing.T) {
+	tests := []struct {
+		input   string
+		message string
+	}{
+		{`len(1)`, "Argument to `len` not supported. Got: INTEGER"},
+		{`len("one", "two")`, "Wrong number of arguments. Got: 2, Expected: 1"},
+		{`first(1)`, "Argument to `first` must be an Array. Got: INTEGER"},
+		{`last(1)`, "Argument to `last` must be an Array. Got: INTEGER"},
+		{`push(1, 1)`, "Argument to `push` must be an Array. Got: INTEGER"},
+		{`pop([1, 2, 3], "anything else")`, "Wrong number of arguments. Got: 2, Expected: 1"},
+		{`split("My name is brad")`, "Wrong number of arguments. Got: 1, Expected: 2"},
+		{`join(["My", "name", "is", "brad"])`, "Wrong number of arguments. Got: 1, Expected: 2"},
+	}
+
+	for _, tt := range tests {
+		program := parse(tt.input)
+		comp := compiler.New()
+		if err := comp.Compile(program); err != nil {
+			t.Fatalf("compiler error for %q: %s", tt.input, err)
+		}
+		machine := New(comp.Bytecode())
+		err := machine.Run()
+		if err == nil {
+			t.Fatalf("expected VM error for %q", tt.input)
+		}
+		if err.Error() != tt.message {
+			t.Fatalf("wrong VM error for %q. Want: %q. Got: %q", tt.input, tt.message, err.Error())
+		}
+	}
 }
 
 func TestClosures(t *testing.T) {

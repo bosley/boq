@@ -1,8 +1,11 @@
 package boq
 
 import (
+	"encoding/hex"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Type is the hard kind of a Boq value. Hosts compare against these
@@ -20,6 +23,8 @@ const (
 	TypeEnv
 	TypeCallable
 	TypeHostError
+	TypeBytes
+	TypeHostObject
 )
 
 // String returns a debug name for the type enum.
@@ -45,6 +50,10 @@ func (t Type) String() string {
 		return "callable"
 	case TypeHostError:
 		return "host error"
+	case TypeBytes:
+		return "bytes"
+	case TypeHostObject:
+		return "host object"
 	default:
 		return fmt.Sprintf("Type(%d)", int(t))
 	}
@@ -91,6 +100,38 @@ type String struct{ Value string }
 func (v *String) Inspect() string { return v.Value }
 func (v *String) GetType() Type   { return TypeString }
 func (v *String) isValue()        {}
+
+// Bytes is a Boq byte payload.
+type Bytes struct{ Value []byte }
+
+func (v *Bytes) Inspect() string {
+	if v == nil {
+		return `bytes("")`
+	}
+	if printableUTF8(v.Value) {
+		return fmt.Sprintf("bytes(%q)", string(v.Value))
+	}
+	return "bytes(0x" + hex.EncodeToString(v.Value) + ")"
+}
+func (v *Bytes) GetType() Type { return TypeBytes }
+func (v *Bytes) isValue()      {}
+
+func printableUTF8(data []byte) bool {
+	if !utf8.Valid(data) {
+		return false
+	}
+	for len(data) > 0 {
+		r, size := utf8.DecodeRune(data)
+		if r == utf8.RuneError && size == 1 {
+			return false
+		}
+		if r != ' ' && !unicode.IsPrint(r) {
+			return false
+		}
+		data = data[size:]
+	}
+	return true
+}
 
 // Null is the Boq null value.
 type Null struct{}
@@ -195,6 +236,45 @@ func (v *Env) Names() []string {
 	return names
 }
 
+// HostObject is an opaque host resource or record with published members.
+type HostObject struct {
+	kind    string
+	label   string
+	members map[string]Value
+}
+
+func (v *HostObject) Inspect() string {
+	if v == nil {
+		return "<host>"
+	}
+	if v.label != "" {
+		return "<" + v.kind + " " + v.label + ">"
+	}
+	if v.kind != "" {
+		return "<" + v.kind + ">"
+	}
+	return "<host>"
+}
+func (v *HostObject) GetType() Type { return TypeHostObject }
+func (v *HostObject) isValue()      {}
+
+// Kind returns the host-object kind.
+func (v *HostObject) Kind() string {
+	if v == nil {
+		return ""
+	}
+	return v.kind
+}
+
+// Get returns a published member.
+func (v *HostObject) Get(name string) (Value, bool) {
+	if v == nil || v.members == nil {
+		return nil, false
+	}
+	val, ok := v.members[name]
+	return val, ok
+}
+
 // Callable is a host or Boq function.
 type Callable struct {
 	inspect string
@@ -236,6 +316,13 @@ func NewBool(v bool) *Boolean { return &Boolean{Value: v} }
 
 // NewString returns a Boq string.
 func NewString(v string) *String { return &String{Value: v} }
+
+// NewBytes returns a Boq byte payload.
+func NewBytes(v []byte) *Bytes {
+	out := make([]byte, len(v))
+	copy(out, v)
+	return &Bytes{Value: out}
+}
 
 // NullValue returns the Boq null value.
 func NullValue() *Null { return &Null{} }

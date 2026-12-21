@@ -188,3 +188,17 @@ let ratio = 1.5;
 ratio++;
 print(ratio);
 print(1 == 1.0);
+
+// Strings
+print("hello" + " " + "boq");
+print(len("boq"));
+print("boq" == "boq");
+
+// Bytes
+let payload = bytes("hello");
+print(payload);
+print(len(payload));
+print(payload[0]);
+print(string(payload + bytes("!")));
+print(payload == bytes([104, 101, 108, 108, 111]));
+print(string(bytes([104, 105])));

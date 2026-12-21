@@ -23,3 +23,5 @@ dist/
 examples/**/build/
 *.boqc
 todo.md
+examples/fs/notes.txt
+examples/fs/work/

@@ -37,8 +37,8 @@ The REPL uses the same renderer. REPL lines are tagged `<repl>`.
 |-------|-----------------------------|
 | Driver / source load | Yes, `E0001`–`E0010` |
 | Lex | Yes, `E0101`–`E0103` |
-| Parse | Yes, `E0201`–`E0212` |
-| Compile to bytecode | Yes, `E0301`–`E0322` |
+| Parse | Yes, `E0201`–`E0213` |
+| Compile to bytecode | Yes, `E0301`–`E0325` |
 | `.boqc` load | No |
 | VM runtime | No |
 
@@ -85,6 +85,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0210` | `import` used as an expression |
 | `E0211` | Postfix `++` / `--` requires an identifier |
 | `E0212` | Malformed `library` / `app` / `version` / `author` directive |
+| `E0213` | Malformed `use`, including `use` as an expression and `use` with no string names |
 
 ### Compile
 
@@ -112,6 +113,9 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0320` | Library name mismatch |
 | `E0321` | Library cycle |
 | `E0322` | Library failed to compile |
+| `E0323` | Unknown module; the compile catalog has no such name |
+| `E0324` | `use` name collision |
+| `E0325` | `import("fs")` when `fs` is a native module |
 
 ## Pipeline
 

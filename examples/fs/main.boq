@@ -1,0 +1,22 @@
+use("fs");
+
+let root = "examples/fs/work";
+fs.mkdirAll(root + "/nested");
+
+let path = root + "/notes.txt";
+let file = fs.create(path);
+file.write("hello from fs");
+file.seek(0, fs.SEEK_SET);
+print(string(file.read(5)));
+print(string(file.readAt(4, 6)));
+file.close();
+
+print(fs.exists(path));
+print(string(fs.read(path)));
+
+let info = fs.stat(path);
+print(info.size);
+print(info.isDir);
+print(fs.list(root));
+
+fs.removeAll(root);

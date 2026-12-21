@@ -166,3 +166,70 @@ func TestNewWithStateKeepsGlobals(t *testing.T) {
 		t.Fatalf("expected persisted global lookup, got:\n%s", ins)
 	}
 }
+
+func TestCompileUseStatement(t *testing.T) {
+	comp := New()
+	comp.SetModules([]string{"fs"})
+	if err := comp.Compile(parse(`use("fs"); fs;`)); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	bytecode := comp.Bytecode()
+	if len(bytecode.Modules) != 1 || bytecode.Modules[0] != "fs" {
+		t.Fatalf("modules = %#v, want [fs]", bytecode.Modules)
+	}
+
+	expected := []code.Instructions{
+		code.Make(code.OpGetModule, 0),
+		code.Make(code.OpSetGlobal, 0),
+		code.Make(code.OpGetGlobal, 0),
+		code.Make(code.OpPop),
+	}
+	if err := testInstructions(expected, bytecode.Instructions); err != nil {
+		t.Fatalf("use instructions: %s", err)
+	}
+}
+
+func TestCompileUseErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		input   string
+		modules []string
+		contain string
+	}{
+		{"unknown module", `use("fs");`, nil, "E0323"},
+		{"use collision", "let fs = 1;\nuse(\"fs\");", []string{"fs"}, "E0324"},
+		{"import native module", `import("fs");`, []string{"fs"}, "E0325"},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			comp := New()
+			comp.SetModules(tt.modules)
+			err := comp.Compile(parse(tt.input))
+			if err == nil {
+				t.Fatalf("expected compile error for %q", tt.input)
+			}
+			if !strings.Contains(err.Error(), tt.contain) {
+				t.Fatalf("error %q does not contain %q", err.Error(), tt.contain)
+			}
+		})
+	}
+}
+
+func TestImportedFileDoesNotInheritUse(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "mod.boq"), []byte("export n = fs;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	comp := NewWithDir(dir)
+	comp.SetModules([]string{"fs"})
+	err := comp.Compile(parse(`use("fs"); import("mod.boq");`))
+	if err == nil {
+		t.Fatal("expected imported file to reject unbound fs")
+	}
+	if !strings.Contains(err.Error(), "E0301") && !strings.Contains(err.Error(), "E0315") {
+		t.Fatalf("error %q, want undefined fs in imported file", err.Error())
+	}
+}

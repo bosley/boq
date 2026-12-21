@@ -136,6 +136,7 @@ const (
 	OpImport
 	OpGetExport
 	OpGetExtern
+	OpGetModule
 )
 
 // Definition for an opcode. Name helps to make an Opcode readable and OperandWidths
@@ -199,6 +200,7 @@ var definitions = map[Opcode]*Definition{
 	OpImport:              {"OpImport", []int{2}},
 	OpGetExport:           {"OpGetExport", []int{2}},
 	OpGetExtern:           {"OpGetExtern", []int{2}},
+	OpGetModule:           {"OpGetModule", []int{2}},
 }
 
 // Lookup finds a definition by opcode. It returns it if it is found otherwise returns an error

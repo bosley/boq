@@ -54,6 +54,8 @@ var Builtins = []struct {
 	{"pop", &Builtin{Fn: bPop}},
 	{"split", &Builtin{Fn: bSplit}},
 	{"join", &Builtin{Fn: bJoin}},
+	{"bytes", &Builtin{Fn: bBytes}},
+	{"string", &Builtin{Fn: bString}},
 }
 
 func bLen(args ...Object) Object {
@@ -64,6 +66,8 @@ func bLen(args ...Object) Object {
 	case *Array:
 		return &Integer{Value: int64(len(arg.Elements))}
 	case *String:
+		return &Integer{Value: int64(len(arg.Value))}
+	case *Bytes:
 		return &Integer{Value: int64(len(arg.Value))}
 	default:
 		return newError("Argument to `len` not supported. Got: %s", args[0].Type())
@@ -221,5 +225,49 @@ func bJoin(args ...Object) Object {
 
 	return &String{
 		Value: strings.Join(goSlice, goString),
+	}
+}
+
+func bBytes(args ...Object) Object {
+	if len(args) == 0 {
+		return &Bytes{Value: []byte{}}
+	}
+	if len(args) != 1 {
+		return newError("Wrong number of arguments. Got: %d, Expected: 0 or 1", len(args))
+	}
+	switch arg := args[0].(type) {
+	case *String:
+		return &Bytes{Value: []byte(arg.Value)}
+	case *Bytes:
+		return arg.Clone()
+	case *Array:
+		out := make([]byte, len(arg.Elements))
+		for i, el := range arg.Elements {
+			n, ok := el.(*Integer)
+			if !ok {
+				return newError("bytes array element %d must be an Integer. Got: %s", i, el.Type())
+			}
+			if n.Value < 0 || n.Value > 255 {
+				return newError("bytes array element %d must be between 0 and 255. Got: %d", i, n.Value)
+			}
+			out[i] = byte(n.Value)
+		}
+		return &Bytes{Value: out}
+	default:
+		return newError("Argument to `bytes` must be a String, Bytes, or Array. Got: %s", args[0].Type())
+	}
+}
+
+func bString(args ...Object) Object {
+	if len(args) != 1 {
+		return newError("Wrong number of arguments. Got: %d, Expected: 1", len(args))
+	}
+	switch arg := args[0].(type) {
+	case *Bytes:
+		return &String{Value: string(arg.Value)}
+	case *String:
+		return &String{Value: arg.Value}
+	default:
+		return newError("Argument to `string` must be Bytes or a String. Got: %s", args[0].Type())
 	}
 }

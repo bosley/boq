@@ -7,6 +7,7 @@ import (
 
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/project"
+	"github.com/bosley/boq/internal/stdlib"
 	"github.com/bosley/boq/internal/trace"
 )
 
@@ -34,6 +35,8 @@ type Builder struct {
 	dir          string
 	externs      map[string]any
 	libraries    []string
+	modules      map[string]map[string]any
+	stdlib       bool
 	verbose      io.Writer
 }
 
@@ -85,6 +88,22 @@ func (b *Builder) Library(path string) *Builder {
 	return b
 }
 
+// Stdlib registers the built-in native modules. Scripts load them with `use`.
+func (b *Builder) Stdlib() *Builder {
+	b.stdlib = true
+	return b
+}
+
+// Module registers a native module. Scripts bind it with `use("name")`.
+// Members use the same conversion as Extern.
+func (b *Builder) Module(name string, members map[string]any) *Builder {
+	if b.modules == nil {
+		b.modules = make(map[string]map[string]any)
+	}
+	b.modules[name] = members
+	return b
+}
+
 // Verbose writes compile and build progress to w. A nil writer disables it.
 func (b *Builder) Verbose(w io.Writer) *Builder {
 	b.verbose = w
@@ -130,31 +149,88 @@ func (b *Builder) Build() (*Program, error) {
 		return nil, configError(err.Error())
 	}
 
+	modules, moduleNames, err := bindModules(b.stdlib, b.modules)
+	if err != nil {
+		return nil, configError(err.Error())
+	}
+	for name := range libraries {
+		if _, ok := modules[name]; ok {
+			return nil, configError(fmt.Sprintf("library `%s` conflicts with a native module", name))
+		}
+	}
+
 	switch b.kind {
 	case inputFile:
 		if b.file == "" {
 			return nil, configError("source file path is empty")
 		}
-		return &Program{kind: inputFile, file: b.file, externs: externs, libraries: libraries, trace: log}, nil
+		return &Program{kind: inputFile, file: b.file, externs: externs, libraries: libraries, modules: modules, moduleNames: moduleNames, trace: log}, nil
 	case inputSource:
 		name := b.sourceName
 		if name == "" {
 			name = "<input>"
 		}
-		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs, libraries: libraries, trace: log}, nil
+		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs, libraries: libraries, modules: modules, moduleNames: moduleNames, trace: log}, nil
 	case inputBytecode:
 		if b.bytecodeFile == "" {
 			return nil, configError("bytecode file path is empty")
 		}
-		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs, libraries: libraries, trace: log}, nil
+		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs, libraries: libraries, modules: modules, moduleNames: moduleNames, trace: log}, nil
 	case inputDir:
 		if b.dir == "" {
 			return nil, configError("directory path is empty")
 		}
-		return &Program{kind: inputDir, dir: b.dir, externs: externs, libraries: libraries, trace: log}, nil
+		return &Program{kind: inputDir, dir: b.dir, externs: externs, libraries: libraries, modules: modules, moduleNames: moduleNames, trace: log}, nil
 	default:
 		return nil, configError("boq requires a source file, source text, bytecode file, or directory")
 	}
+}
+
+func bindModules(useStdlib bool, raw map[string]map[string]any) (map[string]object.Object, []string, error) {
+	out := map[string]object.Object{}
+	if useStdlib {
+		for name, env := range stdlib.Modules() {
+			out[name] = env
+		}
+	}
+	for name, members := range raw {
+		if name == "" {
+			return nil, nil, fmt.Errorf("module name is empty")
+		}
+		if _, exists := out[name]; exists {
+			return nil, nil, fmt.Errorf("module %s given more than once", name)
+		}
+		env, err := bindModuleEnv(name, members)
+		if err != nil {
+			return nil, nil, err
+		}
+		out[name] = env
+	}
+	if len(out) == 0 {
+		return nil, nil, nil
+	}
+	names := make([]string, 0, len(out))
+	for name := range out {
+		names = append(names, name)
+	}
+	return out, names, nil
+}
+
+func bindModuleEnv(module string, members map[string]any) (*object.Env, error) {
+	cells := make(map[string]*object.Cell, len(members))
+	constants := make(map[string]bool, len(members))
+	for name, value := range members {
+		if name == "" {
+			return nil, fmt.Errorf("module %s: member name is empty", module)
+		}
+		obj, err := bindExtern(module+"."+name, value)
+		if err != nil {
+			return nil, err
+		}
+		cells[name] = &object.Cell{Value: obj}
+		constants[name] = true
+	}
+	return object.NewEnvFromCells(cells, constants), nil
 }
 
 func bindExternTable(raw map[string]any) (map[string]object.Object, error) {

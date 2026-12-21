@@ -125,7 +125,7 @@ func parseCLI(argv []string) (cliOptions, error) {
 }
 
 func runDir(path string, opts cliOptions, log *trace.Logger) {
-	builder := withVerbose(boq.New().Dir(path), opts, log)
+	builder := withVerbose(boq.New().Stdlib().Dir(path), opts, log)
 	for _, lib := range opts.libraries {
 		builder.Library(lib)
 	}
@@ -153,7 +153,7 @@ func runDir(path string, opts cliOptions, log *trace.Logger) {
 }
 
 func buildProgram(path string, opts cliOptions, log *trace.Logger) *boq.Program {
-	builder := withVerbose(boq.New().File(path), opts, log)
+	builder := withVerbose(boq.New().Stdlib().File(path), opts, log)
 	for _, lib := range opts.libraries {
 		builder.Library(lib)
 	}

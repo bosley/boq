@@ -35,6 +35,7 @@ type Page struct {
 	Constants    []object.Object
 	Pages        []Page
 	Externs      []string
+	Modules      []string
 	Kind         string
 	Name         string
 }
@@ -47,6 +48,7 @@ type Bytecode struct {
 	NumLocals    int
 	Pages        []Page
 	Externs      []string
+	Modules      []string
 	Exports      []Export
 	Kind         string
 	Name         string
@@ -66,6 +68,7 @@ func PageFromUnit(b *Bytecode) Page {
 		Constants:    b.Constants,
 		Pages:        b.Pages,
 		Externs:      append([]string(nil), b.Externs...),
+		Modules:      append([]string(nil), b.Modules...),
 		Kind:         b.Kind,
 		Name:         b.Name,
 	}
@@ -115,6 +118,9 @@ func (b *Bytecode) Save(filename string) error {
 	}
 	if err := encoder.Encode(b.Author); err != nil {
 		return fmt.Errorf("failed to encode author: %w", err)
+	}
+	if err := encoder.Encode(b.Modules); err != nil {
+		return fmt.Errorf("failed to encode modules: %w", err)
 	}
 
 	return nil
@@ -213,6 +219,15 @@ func (b *Bytecode) Load(filename string) error {
 		author = ""
 	}
 	b.Author = author
+
+	var modules []string
+	if err := decoder.Decode(&modules); err != nil {
+		if err != io.EOF {
+			return fmt.Errorf("failed to decode modules: %w", err)
+		}
+		modules = nil
+	}
+	b.Modules = modules
 
 	return nil
 }

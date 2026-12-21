@@ -3,9 +3,11 @@ package evaluator
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/stdlib"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/parser"
 )
@@ -135,6 +137,57 @@ value;
 	if circular.Type() != object.ErrorObj {
 		t.Fatalf("expected circular import error, got %v", circular)
 	}
+}
+
+func TestEvalUseFS(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := evalUse(t, `use("fs"); fs.read("`+path+`");`, dir)
+	payload, ok := got.(*object.Bytes)
+	if !ok || string(payload.Value) != "hello" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestEvalUseIsolation(t *testing.T) {
+	dir := t.TempDir()
+	writeEvalModule(t, dir, "bare.boq", `export n = fs;`)
+	got := evalUse(t, "use(\"fs\");\nimport(\"bare.boq\");\n", dir)
+	if got.Type() != object.ErrorObj {
+		t.Fatalf("expected isolation error, got %v", got)
+	}
+	if !strings.Contains(got.(*object.Error).Message, "fs") && !strings.Contains(got.Inspect(), "fs") {
+		t.Fatalf("isolation error = %s", got.Inspect())
+	}
+
+	writeEvalModule(t, dir, "mod.boq", "use(\"fs\");\nexport present = fs.exists(\".\");\n")
+	ok := evalUse(t, "use(\"fs\");\nimport(\"mod.boq\");\npresent;\n", dir)
+	flag, isBool := ok.(*object.Boolean)
+	if !isBool || !flag.Value {
+		t.Fatalf("imported use got %v", ok)
+	}
+}
+
+func TestEvalImportNativeModule(t *testing.T) {
+	got := evalUse(t, `import("fs");`, t.TempDir())
+	if got.Type() != object.ErrorObj {
+		t.Fatalf("expected native import error, got %v", got)
+	}
+}
+
+func evalUse(t *testing.T, input, dir string) object.Object {
+	t.Helper()
+	l := lexer.New(input)
+	p := parser.New(l)
+	program := p.ParseProgram()
+	if len(p.Errors()) != 0 {
+		t.Fatalf("parse errors: %v", p.Errors())
+	}
+	return EvalWithHostModules(program, object.NewEnvironment(), dir, nil, stdlib.Modules())
 }
 
 func evalModule(t *testing.T, input, dir string) object.Object {

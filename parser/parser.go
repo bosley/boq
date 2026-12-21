@@ -181,6 +181,8 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseExportStatement()
 	case token.Import:
 		return p.parseImportStatement()
+	case token.Use:
+		return p.parseUseStatement()
 	case token.Extern:
 		return p.parseExternStatement()
 	case token.Library:
@@ -632,6 +634,47 @@ func (p *Parser) parseImportStatement() *ast.ImportStatement {
 		}
 
 		stmt.Paths = append(stmt.Paths, &ast.StringLiteral{
+			Token: p.currentToken,
+			Value: p.currentToken.Literal,
+		})
+
+		if p.peekTokenTypeIs(token.Comma) {
+			p.nextToken()
+			continue
+		}
+		break
+	}
+
+	if !p.expectPeekType(token.RightParen) {
+		return nil
+	}
+
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+
+	return stmt
+}
+
+func (p *Parser) parseUseStatement() *ast.UseStatement {
+	stmt := &ast.UseStatement{Token: p.currentToken}
+
+	if !p.expectPeekType(token.LeftParen) {
+		return nil
+	}
+
+	if p.peekTokenTypeIs(token.RightParen) {
+		p.errorAt(p.currentToken, diag.E0213, "use requires at least one string literal module name", "expected a module name")
+		return nil
+	}
+
+	for {
+		if !p.expectPeekType(token.String) {
+			p.errors[len(p.errors)-1].Code = diag.E0213
+			return nil
+		}
+
+		stmt.Names = append(stmt.Names, &ast.StringLiteral{
 			Token: p.currentToken,
 			Value: p.currentToken.Literal,
 		})
@@ -1145,6 +1188,8 @@ func (p *Parser) noPrefixParseFuncError(t token.Type) {
 		return
 	case token.Import:
 		p.errorAt(p.currentToken, diag.E0210, "`import` is a statement, not an expression", "import cannot be used here")
+	case token.Use:
+		p.errorAt(p.currentToken, diag.E0213, "`use` is a statement, not an expression", "use cannot be used here")
 	default:
 		p.errorAt(p.currentToken, diag.E0202, "expected expression", "expected an expression")
 	}

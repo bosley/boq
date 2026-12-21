@@ -37,6 +37,7 @@ flowchart TD
   stmt -->|for| forS[ForStatement]
   stmt -->|export| expS[ExportStatement]
   stmt -->|import| impS[ImportStatement]
+  stmt -->|use| useS[UseStatement]
   stmt -->|extern| extS[ExternStatement]
   stmt -->|library / app / version / author| metaS[MetaStatement]
   stmt -->|identifier followed by =| asgS[AssignStatement]
@@ -73,6 +74,7 @@ The grammar consumes the token types below. How those tokens are scanned is in [
 | `env` | `ENV` | Inline named-scope expression |
 | `export` | `EXPORT` | Publish a binding from a file or `env` body |
 | `import` | `IMPORT` | Load files and lift their exports |
+| `use` | `USE` | Bind native module environments |
 | `extern` | `EXTERN` | Declare a host-injected name |
 | `library` | `LIBRARY` | Name a `lib.boq` entry |
 | `app` | `APP` | Name an `app.boq` entry |
@@ -94,7 +96,7 @@ Any other letter-run is an `IDENTIFIER`. Names such as `print`, `null`, `while`,
 | `(` `)` | delimiters | Grouping, calls, `if` / `for` / `func` headers |
 | `{` `}` | delimiters | Blocks and hash literals |
 | `[` `]` | delimiters | Arrays and index expressions |
-| `.` | delimiter | Member access on an `env` namespace |
+| `.` | delimiter | Member access on an `env` namespace or host object |
 | `,` | `,` | Separators |
 | `:` | `:` | Hash pair separator |
 | `;` | `;` | Optional statement terminator; required after a `for` initializer and condition |
@@ -111,7 +113,7 @@ A lone `&` or `|` is `ILLEGAL`. See [`lexer.TestIllegalAmpersandAndPipe`](../lex
 | String | Text between `"` and the next `"` or end of input | `"hello world"`, `"foo bar"` |
 | Boolean | `true` or `false` | `true`, `false` |
 
-An identifier uses letters, `_`, and `?`. The input `x1` is the identifier `x` followed by the integer `1`. The input `5.` is an integer followed by `ILLEGAL`. The input `1e2` is integer `1` plus identifier `e2`.
+An identifier uses letters, `_`, and `?`. The input `x1` is the identifier `x` followed by the integer `1`. The input `5.` is integer `5` followed by `PERIOD` `.`. The input `1e2` is integer `1`, identifier `e`, then integer `2`.
 
 ## Program structure
 
@@ -159,6 +161,7 @@ Statements occupy program and block positions. Expressions produce values and ap
 | `for (init; cond; post) { ... }` | Statement | [`ForStatement`](../ast/for_statement.go) | Header semicolons required |
 | `export name = expr` / `export const name = expr` | Statement | [`ExportStatement`](../ast/export_statement.go) | Optional |
 | `import("a.boq")` / `import("math")` | Statement | [`ImportStatement`](../ast/import_statement.go) | Optional |
+| `use("fs")` / `use("fs", "demo")` | Statement | [`UseStatement`](../ast/use_statement.go) | Optional |
 | `extern name` | Statement | [`ExternStatement`](../ast/extern_statement.go) | Optional |
 | `library "math"` | Statement | [`LibraryStatement`](../ast/meta_statement.go) | Optional |
 | `app "demo"` | Statement | [`AppStatement`](../ast/meta_statement.go) | Optional |
@@ -444,7 +447,7 @@ add(1)(2);
 print(1, 2, 3);
 ```
 
-From [`TestCallExpressionParsing`](../parser/parser_test.go), [`TestCallExpressionParameterParsing`](../parser/parser_test.go), and [`TestHashIndexExpressions`](../internal/evaluator/evaluator_test.go). Built-in names (`print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, `join`) are ordinary identifiers; the compiler and VM resolve them. See [compiler and bytecode](compiler+bytecode.md).
+From [`TestCallExpressionParsing`](../parser/parser_test.go), [`TestCallExpressionParameterParsing`](../parser/parser_test.go), and [`TestHashIndexExpressions`](../internal/evaluator/evaluator_test.go). Built-in names (`print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, `join`, `bytes`, `string`) are ordinary identifiers; the compiler and VM resolve them. See [compiler and bytecode](compiler+bytecode.md).
 
 ```mermaid
 flowchart TD
@@ -617,6 +620,7 @@ statement        = let_stmt
                  | for_stmt
                  | export_stmt
                  | import_stmt
+                 | use_stmt
                  | extern_stmt
                  | library_stmt
                  | app_stmt
@@ -639,6 +643,7 @@ for_init         = ( "let" identifier "=" expression
 for_post         = ( identifier "=" expression | expression ) [ ";" ] ;
 export_stmt      = "export" [ "const" ] identifier "=" expression [ ";" ] ;
 import_stmt      = "import" "(" string { "," string } ")" [ ";" ] ;
+use_stmt         = "use" "(" string { "," string } ")" [ ";" ] ;
 extern_stmt      = "extern" identifier [ ";" ] ;
 library_stmt     = "library" string [ ";" ] ;
 app_stmt         = "app" string [ ";" ] ;
@@ -725,6 +730,7 @@ Every node implements [`Node`](../ast/ast.go). Statements implement `Statement`.
 | `IndexExpression` | Expression | [`ast/index_expression.go`](../ast/index_expression.go) | `expr[expr]` |
 | `ExportStatement` | Statement | [`ast/export_statement.go`](../ast/export_statement.go) | `export name = expr` |
 | `ImportStatement` | Statement | [`ast/import_statement.go`](../ast/import_statement.go) | `import("file.boq")` or `import("math")` |
+| `UseStatement` | Statement | [`ast/use_statement.go`](../ast/use_statement.go) | `use("fs")` or `use("fs", "demo")` |
 | `ExternStatement` | Statement | [`ast/extern_statement.go`](../ast/extern_statement.go) | `extern greet` |
 | `LibraryStatement` | Statement | [`ast/meta_statement.go`](../ast/meta_statement.go) | `library "math"` |
 | `AppStatement` | Statement | [`ast/meta_statement.go`](../ast/meta_statement.go) | `app "demo"` |
@@ -867,10 +873,11 @@ These notes record what the current parser accepts and which nearby spellings fa
 | Postfix | Operand is an identifier: `x++` parses. `(x)++` and `arr[0]++` produce parse errors |
 | `else if` | Parse error. Nested branching uses `else { if (...) { ... } }` |
 | `{` at expression start | Hash literal. Blocks appear as `if` / `func` / `for` bodies and `env({ ... })` |
-| `import` | Statement only. Paths are string literals. A path that ends in `.boq` loads a source file. Any other path is a library name given to the build with `-l` or `Library(path)`. `let x = import("file.boq")` is a parse error |
+| `import` | Statement only. Paths are string literals. A path that ends in `.boq` loads a source file. Any other path is a library name given to the build with `-l` or `Library(path)`, or discovered as an app child directory with `lib.boq`. `let x = import("file.boq")` is a parse error |
+| `use` | Statement only. Names are string literals. Each name binds that module’s `env` as a const. `let x = use("fs")` is a parse error |
 | `extern` | Statement only. Declares a host name. The binding is constant |
 | `library` / `app` / `version` / `author` | Statement only. `library` is legal in `lib.boq`. `app` is legal in `app.boq`. `version` and `author` are legal in either entry file. Each takes one string |
-| `.` | Member access on `env` namespaces. `.5` remains a float |
+| `.` | Member access on `env` namespaces and host objects. `.5` remains a float |
 | Trailing commas | Accepted in hashes. Arrays, calls, and parameter lists treat a trailing comma as a parse error |
 | Semicolons | Optional after statements. Required after a `for` initializer and condition. A lone `;` errors |
 | Assignment | Statement on a bare identifier. The infix table lists arithmetic, comparison, logical, call, and index operators |

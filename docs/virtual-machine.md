@@ -47,6 +47,7 @@ The VM receives a [`compiler.Bytecode`](../internal/compiler/bytecode.go) value:
 | `Constants` | Integers, floats, strings, and `CompiledFunction` objects |
 | `NumLocals` | Stack slots reserved for main-frame locals, such as `let` bindings inside a top-level `if` or `for` |
 | `Pages` | Compiled imported files or linked libraries, each with instructions, locals, exports, and an optional private constant pool |
+| `Modules` | Native module names required by `use` |
 | `Exports` | Root names published by a library or app unit |
 
 ## How to run a program
@@ -56,11 +57,11 @@ Build and CLI details are in the project [README](../README.md) and [docs/readme
 | Command | VM entry |
 |---------|----------|
 | `go run ./cmd/boqc` | REPL: compile each line, `vm.NewWithGlobalsState`, print `LastPoppedStackElement` |
-| `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.New` and `Run`. Prints program `print` output |
-| `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.New` / `Run` path |
+| `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.NewWithHost` and `Run`. Prints program `print` output |
+| `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.NewWithHost` / `Run` path |
 | `go run ./cmd/boqc -c file.boq` | `boq.Program.Compile` and `Save`. The VM stays idle |
 | `go run ./cmd/boqc libdir` | Build the library, then run `tests/*.boq` on the VM |
-| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.New` and `Run` |
+| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.NewWithHost` and `Run` |
 | `go run ./cmd/boqc -v file.boq` | Same file run, with parse/compile/run stages on stderr |
 | `go run ./cmd/benchmark -engine=vm` | Time `boq.Program.Run` on a Fibonacci program and print `Result` |
 
@@ -91,7 +92,7 @@ flowchart TB
   Frame --> Closure["Closure"]
   Closure --> Fn["CompiledFunction<br/>Instructions, NumLocals, NumParameters"]
   Closure --> Free["Free []Object"]
-  Stack --> Obj["Integer, Float, Boolean, Null,<br/>String, Array, Hash, Builtin,<br/>Closure, Cell, Error"]
+  Stack --> Obj["Integer, Float, Boolean, Null,<br/>String, Bytes, Array, Hash, Builtin,<br/>Closure, Cell, Env, HostObject, Error"]
   Globals --> Obj
   Consts --> Obj
   Free --> Obj
@@ -123,6 +124,8 @@ flowchart TB
 | `frames` | Array of `MaxFrames` (1024) frame pointers |
 | `framesIndex` | Number of active frames. Current frame is `frames[framesIndex-1]` |
 | `maxFramesUsed` | High-water mark used when recycling frame objects |
+| `host` | Host values for declared `extern` names |
+| `modules` | Native module environments resolved by `OpGetModule` |
 
 | Constant / singleton | Value |
 |----------------------|-------|
@@ -251,11 +254,12 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpReturnValue` | | pop result, restore caller stack, push result | pop frame |
 | `OpReturn` | | restore caller stack, push `Null` | pop frame |
 | `OpMakeEnv` | `uint16` n | pop n name/cell/const triples, push `Env` | |
-| `OpMember` | | pop name, pop env, push member | error if the name is private |
-| `OpSetMember` | | pop value, name, env, push value | error on private or const members |
+| `OpMember` | | pop name, pop object, push member | `env` or host object; error if an `env` name is private |
+| `OpSetMember` | | pop value, name, env, push value | assignment is for `env` values; error on private or const members, or on a host object |
 | `OpImport` | `uint16` page | | run the page with a fresh globals slice and that page's constant pool |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
 | `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |
+| `OpGetModule` | `uint16` name | push module env | `unresolved module <name>` if the host omitted it |
 
 `<` and `<=` are compiled as swapped operands plus `OpGreater` / `OpGreaterEqual`. `&&` and `||` are compiled as coerce-jumps. The VM implements `OpAnd` and `OpOr` when those bytes appear.
 
@@ -344,7 +348,7 @@ flowchart LR
   before --> after
 ```
 
-An array index below 0 or past the last element pushes `Null`. A missing hash key also pushes `Null`.
+An array or bytes index below 0 or past the last element pushes `Null`. A bytes index returns the byte as an integer. A missing hash key also pushes `Null`.
 
 ### `OpClosure` with one free variable
 
@@ -519,13 +523,15 @@ Builtin calls run in the current frame. `callBuiltin` slices the arguments, invo
 
 Host functions loaded with `OpGetExtern` are called the same way. The public `boq` package converts arguments to the Go signature before the host function runs. A missing host symbol fails `Run` with `unresolved extern <name>`.
 
+`OpGetModule` looks up the name in the VM module table and pushes that `env`. `fs.read(...)` is then ordinary member access and a host-function call. A loaded `.boqc` file whose host omitted a required module fails `Run` with `unresolved module <name>`. Imported pages keep their own globals, so they bind `fs` only when that page itself runs `use("fs")`.
+
 ## Builtins
 
-`OpGetBuiltin` indexes [`object.Builtins`](../internal/object/builtin.go). Builtin errors are `*object.Error` values. The VM pushes them and keeps running, which is why `print(len(1)); print("after");` prints the error text and then `after`.
+`OpGetBuiltin` indexes [`object.Builtins`](../internal/object/builtin.go). Builtin and host-function errors are `*object.Error` values. The VM stops `Run` with that message, matching the evaluator.
 
 | Index | Name | Arguments | Result |
 |-------|------|-----------|--------|
-| 0 | `len` | array or string | integer length, or `Error` |
+| 0 | `len` | array, string, or bytes | integer length, or `Error` |
 | 1 | `print` | any number of values | prints each `Inspect()` line; VM pushes `Null` |
 | 2 | `first` | array | first element, `Null` if empty, or `Error` |
 | 3 | `last` | array | last element, `Null` if empty, or `Error` |
@@ -534,6 +540,8 @@ Host functions loaded with `OpGetExtern` are called the same way. The public `bo
 | 6 | `pop` | array | new array without the last element, `Null` if empty, or `Error` |
 | 7 | `split` | string, string | array of strings, or `Error` |
 | 8 | `join` | array of strings, string | joined string, or `Error` |
+| 9 | `bytes` | none, string, bytes, or array of integers | `Bytes`, or `Error` |
+| 10 | `string` | bytes or string | `String`, or `Error` |
 
 `push` and `pop` allocate a new array. The original array stays unchanged.
 
@@ -555,12 +563,13 @@ Successful `Run` returns `nil` when the current frame's instruction stream is ex
 | postfix on a string, boolean, or other object | `invalid left-hand side expression in postfix operation: TYPE` |
 | postfix after an instruction besides `OpGetGlobal`, `OpGetLocal`, or `OpGetFree` | `invalid left-hand side expression in postfix operation` |
 | hash key outside integer, boolean, and string | `unusable as a hash key: TYPE` |
-| index on a value besides array+integer or hash | `index operator not supported: TYPE` |
-| `OpCall` of a callee besides a closure or builtin | `calling non-function and non-builtin` |
+| index on a value besides array+integer, bytes+integer, or hash | `index operator not supported: TYPE` |
+| `OpCall` of a callee besides a closure, builtin, or host function | `calling non-function and non-builtin` |
+| builtin or host function returns `Error` | that error message |
 | closure arity mismatch | `wrong number of arguments. Expected: N. Got: M` |
 | `OpClosure` constant of another type | `not a function: ...` |
 
-Array and hash misses push `Null` and continue. Builtin argument errors push `Error` and continue.
+Array, bytes, and hash misses push `Null` and continue. Builtin and host-function `Error` values stop `Run`.
 
 Some paths panic on the host. A top-level `return 1;` compiles to `OpReturnValue`, pops the main frame, sets `sp` to `-1`, and panics on the following push. `pop` on an empty stack, a constant index past the pool, and a frame index past `MaxFrames` also panic. Compiler output for ordinary programs stays inside those bounds.
 

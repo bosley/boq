@@ -110,8 +110,11 @@ flowchart TB
   Object --> Boolean
   Object --> Null
   Object --> String
+  Object --> Bytes
   Object --> Array
   Object --> Hash
+  Object --> Env
+  Object --> HostObject
   Object --> Function
   Object --> Builtin
   Object --> Error
@@ -257,6 +260,7 @@ The VM implements the same closure idea with [`Cell`](../internal/object/cell.go
 | [`ContinueStatement`](../ast/continue_statement.go) | `Continue` singleton |
 | [`ExportStatement`](../ast/export_statement.go) | Bind the name and record it as exported |
 | [`ImportStatement`](../ast/import_statement.go) | Run each source file or library in an isolated environment and lift exports |
+| [`UseStatement`](../ast/use_statement.go) | Bind each module name as a const env from [`Context.Modules`](../internal/evaluator/evaluator.go) |
 | [`ExternStatement`](../ast/extern_statement.go) | Bind the name as const to an extern marker resolved from the host table |
 | [`LibraryStatement`](../ast/meta_statement.go) / [`AppStatement`](../ast/meta_statement.go) / version / author | Record entry metadata on `lib.boq` or `app.boq` |
 | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Write a published `env` member |
@@ -434,6 +438,7 @@ The evaluator uses two tests.
 | `Float` | true when the value differs from `0` |
 | `Array` | true when non-empty |
 | `Hash` | true when non-empty |
+| `Bytes` | true when non-empty |
 | anything else | true |
 
 `coerceObjToNativeBool` unwraps a `ReturnValue` first. `isTruthy` reads the object as given.
@@ -539,6 +544,14 @@ When both sides are numbers and at least one is `Float`, both convert with `floa
 | `==` `!=` | boolean by string content |
 | other | `Unknown operator: STRING OP STRING` |
 
+### Bytes infix
+
+| Operator | Result |
+|----------|--------|
+| `+` | concatenated `Bytes` |
+| `==` `!=` | boolean by byte content |
+| other | `Unknown operator: BYTES OP BYTES` |
+
 ### Other equality
 
 When the operands fall outside the number and string cases, `==` and `!=` use Go `==` on the interface values. Evaluator booleans and `Null` are singletons, so `true == true` and `null == null` succeed. Two separately built arrays compare by pointer, so `[1] == [1]` is `false`.
@@ -581,6 +594,9 @@ flowchart TD
   kind -->|Array and Integer index| arr["bounds check"]
   arr -->|in range| el["element"]
   arr -->|out of range or negative| n1["Null"]
+  kind -->|Bytes and Integer index| byt["bounds check"]
+  byt -->|in range| bv["byte as Integer"]
+  byt -->|out of range or negative| n3["Null"]
   kind -->|Hash| hk{"index Hashable?"}
   hk -->|yes| pair{"key present?"}
   pair -->|yes| hv["pair value"]
@@ -599,6 +615,7 @@ flowchart TD
 | `{1: 2}[1]` | `2` |
 | `{true: 5}[true]` | `5` |
 | `"hi"[0]` | `Index operator not supported: STRING` |
+| `bytes("hi")[0]` | `104` |
 | `[1][1.0]` | `Index operator not supported: ARRAY` |
 
 ## Control signals and errors
@@ -655,6 +672,8 @@ Builtin failures use a separate `newError` in [`builtin.go`](../internal/object/
 
 `extern name;` binds `name` as a constant extern marker. Identifier lookup resolves that marker through [`Context.Host`](../internal/evaluator/evaluator.go). A missing host symbol is `unresolved extern <name>`. Imported modules receive the same host table and must declare their own `extern`s. [`EvalWithHost`](../internal/evaluator/evaluator.go) is the entry that supplies the table.
 
+`use("fs")` binds `fs` as a const env from [`Context.Modules`](../internal/evaluator/evaluator.go). A missing module is `unresolved module fs`. Imported files and libraries receive the same module table and still start with a fresh environment, so they write `use("fs")` themselves. [`EvalWithHostModules`](../internal/evaluator/evaluator.go) supplies both the host table and the module table. `import("fs")` when `fs` is a native module is an error that asks for `use("fs")`.
+
 `import("math")` looks up `math` in the library directories given to the evaluator, evaluates that `lib.boq`, and lifts the library's exports. The evaluator loads library source. Bytecode caching stays on the VM and directory-build path.
 
 ## Builtins
@@ -672,7 +691,7 @@ flowchart LR
 
 | Name | Arity | Accepts | Result |
 |------|-------|---------|--------|
-| `len` | 1 | `Array` or `String` | `Integer` length |
+| `len` | 1 | `Array`, `String`, or `Bytes` | `Integer` length |
 | `print` | any | any values | prints each `Inspect()` plus newline; call result `Null` |
 | `first` | 1 | `Array` | first element, or `Null` if empty |
 | `last` | 1 | `Array` | last element, or `Null` if empty |
@@ -681,6 +700,8 @@ flowchart LR
 | `pop` | 1 | `Array` | new array without the last element, or `Null` if empty |
 | `split` | 2 | `String`, `String` | `Array` of `String` pieces |
 | `join` | 2 | `Array` of `String`, `String` | joined `String` |
+| `bytes` | 0 or 1 | none, `String`, `Bytes`, or `Array` of integers 0-255 | `Bytes` |
+| `string` | 1 | `Bytes` or `String` | `String` |
 
 `push`, `pop`, and `rest` allocate a new array and leave the original array in place.
 
@@ -729,7 +750,7 @@ Shared behavior includes integer division, float promotion, `math.Mod` for float
 
 Details of opcodes, frames, and the fetch loop belong in [compiler+bytecode.md](compiler+bytecode.md) and [virtual-machine.md](virtual-machine.md).
 
-[`todo.md`](../todo.md) still lists the choice of default engine as open work. The current `boqc` path is compiler plus VM.
+The current `boqc` path is compiler plus VM.
 
 ## Code map
 
@@ -738,7 +759,7 @@ Details of opcodes, frames, and the fetch loop belong in [compiler+bytecode.md](
 | [`internal/evaluator/evaluator.go`](../internal/evaluator/evaluator.go) | `Eval` switch, operators, `if`, `for`, calls, errors |
 | [`internal/evaluator/builtins.go`](../internal/evaluator/builtins.go) | name map from evaluator to `object.Builtins` |
 | [`internal/evaluator/evaluator_test.go`](../internal/evaluator/evaluator_test.go) | expected values for expressions, scope, loops, builtins, recursion, first-class functions |
-| [`internal/evaluator/modules_test.go`](../internal/evaluator/modules_test.go) | `env`, `export`, `import`, return-inside-env, illegal export, missing import |
+| [`internal/evaluator/modules_test.go`](../internal/evaluator/modules_test.go) | `env`, `export`, `import`, `use`, return-inside-env, illegal export, missing import |
 | [`internal/evaluator/library_test.go`](../internal/evaluator/library_test.go) | `import("math")` evaluates a library given by path |
 | [`internal/object/object_test.go`](../internal/object/object_test.go) | `Type` / `Inspect` for runtime values, `Cell`, `Break`, `Continue`, `Env`; environment const / `Update` / `Has` |
 | [`internal/langtest/corpus_test.go`](../internal/langtest/corpus_test.go) | shared programs run on the evaluator and the VM |

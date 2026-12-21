@@ -56,6 +56,7 @@ const (
 	E0210 Code = "E0210" // import used as expression
 	E0211 Code = "E0211" // postfix requires identifier
 	E0212 Code = "E0212" // malformed library/app/version/author directive
+	E0213 Code = "E0213" // malformed use statement
 )
 
 // Compile codes.
@@ -82,6 +83,9 @@ const (
 	E0320 Code = "E0320" // library name mismatch
 	E0321 Code = "E0321" // library cycle
 	E0322 Code = "E0322" // library failed to compile
+	E0323 Code = "E0323" // unknown native module
+	E0324 Code = "E0324" // use name collision
+	E0325 Code = "E0325" // import of a native module name
 )
 
 // Span is a 1-based source range. Length is measured in runes.
