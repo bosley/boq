@@ -371,6 +371,8 @@ func coerceObjToNativeBool(o object.Object) bool {
 		return len(obj.Elements) > 0
 	case *object.Hash:
 		return len(obj.Pairs) > 0
+	case *object.Bytes:
+		return len(obj.Value) > 0
 	default:
 		return true
 	}
@@ -483,6 +485,8 @@ func evalInfixExpr(operator string, left, right object.Object, line int) object.
 		return evalFloatInfixExpr(operator, left, right, line)
 	case left.Type() == object.StringObj && right.Type() == object.StringObj:
 		return evalStringInfixExpr(operator, left, right, line)
+	case left.Type() == object.BytesObj && right.Type() == object.BytesObj:
+		return evalBytesInfixExpr(operator, left, right, line)
 	case operator == "==":
 		return nativeBoolToBooleanObj(left == right)
 	case operator == "!=":
@@ -655,6 +659,37 @@ func numberAsFloat(obj object.Object) float64 {
 	}
 }
 
+func evalBytesInfixExpr(operator string, left, right object.Object, line int) object.Object {
+	leftVal := left.(*object.Bytes).Value
+	rightVal := right.(*object.Bytes).Value
+
+	switch operator {
+	case "+":
+		out := make([]byte, 0, len(leftVal)+len(rightVal))
+		out = append(out, leftVal...)
+		out = append(out, rightVal...)
+		return &object.Bytes{Value: out}
+	case "==":
+		return nativeBoolToBooleanObj(bytesEqual(leftVal, rightVal))
+	case "!=":
+		return nativeBoolToBooleanObj(!bytesEqual(leftVal, rightVal))
+	default:
+		return newError("Line %d: Unknown operator: %s %s %s", line, left.Type(), operator, right.Type())
+	}
+}
+
+func bytesEqual(left, right []byte) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func evalStringInfixExpr(operator string, left, right object.Object, line int) object.Object {
 	leftVal := left.(*object.String).Value
 	rightVal := right.(*object.String).Value
@@ -714,11 +749,23 @@ func evalIndexExpr(left, index object.Object, line int) object.Object {
 	switch {
 	case left.Type() == object.ArrayObj && index.Type() == object.IntegerObj:
 		return evalArrayIndexExpr(left, index)
+	case left.Type() == object.BytesObj && index.Type() == object.IntegerObj:
+		return evalBytesIndexExpr(left, index)
 	case left.Type() == object.HashObj:
 		return evalHashIndexExpr(left, index, line)
 	default:
 		return newError("Line %d: Index operator not supported: %s", line, left.Type())
 	}
+}
+
+func evalBytesIndexExpr(payload, index object.Object) object.Object {
+	bytesObj := payload.(*object.Bytes)
+	idx := index.(*object.Integer).Value
+	max := int64(len(bytesObj.Value) - 1)
+	if idx < 0 || idx > max {
+		return Null
+	}
+	return &object.Integer{Value: int64(bytesObj.Value[idx])}
 }
 
 func evalArrayIndexExpr(array, index object.Object) object.Object {
@@ -1001,12 +1048,12 @@ func evalMemberExpression(node *ast.MemberExpression, env *object.Environment, c
 		return left
 	}
 
-	envObj, ok := left.(*object.Env)
+	getter, ok := left.(object.MemberGetter)
 	if !ok {
 		return newError("Line %d: Member access not supported: %s", node.Token.Line, left.Type())
 	}
 
-	val, err := envObj.GetMember(node.Member.Value)
+	val, err := getter.GetMember(node.Member.Value)
 	if err != nil {
 		return newError("Line %d: %s", node.Token.Line, err.Error())
 	}

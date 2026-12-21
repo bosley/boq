@@ -92,7 +92,7 @@ flowchart TB
   Frame --> Closure["Closure"]
   Closure --> Fn["CompiledFunction<br/>Instructions, NumLocals, NumParameters"]
   Closure --> Free["Free []Object"]
-  Stack --> Obj["Integer, Float, Boolean, Null,<br/>String, Array, Hash, Builtin,<br/>Closure, Cell, Error"]
+  Stack --> Obj["Integer, Float, Boolean, Null,<br/>String, Bytes, Array, Hash, Builtin,<br/>Closure, Cell, Env, HostObject, Error"]
   Globals --> Obj
   Consts --> Obj
   Free --> Obj
@@ -348,7 +348,7 @@ flowchart LR
   before --> after
 ```
 
-An array index below 0 or past the last element pushes `Null`. A missing hash key also pushes `Null`.
+An array or bytes index below 0 or past the last element pushes `Null`. A bytes index returns the byte as an integer. A missing hash key also pushes `Null`.
 
 ### `OpClosure` with one free variable
 
@@ -527,11 +527,11 @@ Host functions loaded with `OpGetExtern` are called the same way. The public `bo
 
 ## Builtins
 
-`OpGetBuiltin` indexes [`object.Builtins`](../internal/object/builtin.go). Builtin errors are `*object.Error` values. The VM pushes them and keeps running, which is why `print(len(1)); print("after");` prints the error text and then `after`.
+`OpGetBuiltin` indexes [`object.Builtins`](../internal/object/builtin.go). Builtin and host-function errors are `*object.Error` values. The VM stops `Run` with that message, matching the evaluator.
 
 | Index | Name | Arguments | Result |
 |-------|------|-----------|--------|
-| 0 | `len` | array or string | integer length, or `Error` |
+| 0 | `len` | array, string, or bytes | integer length, or `Error` |
 | 1 | `print` | any number of values | prints each `Inspect()` line; VM pushes `Null` |
 | 2 | `first` | array | first element, `Null` if empty, or `Error` |
 | 3 | `last` | array | last element, `Null` if empty, or `Error` |
@@ -540,6 +540,8 @@ Host functions loaded with `OpGetExtern` are called the same way. The public `bo
 | 6 | `pop` | array | new array without the last element, `Null` if empty, or `Error` |
 | 7 | `split` | string, string | array of strings, or `Error` |
 | 8 | `join` | array of strings, string | joined string, or `Error` |
+| 9 | `bytes` | none, string, bytes, or array of integers | `Bytes`, or `Error` |
+| 10 | `string` | bytes or string | `String`, or `Error` |
 
 `push` and `pop` allocate a new array. The original array stays unchanged.
 
@@ -561,12 +563,13 @@ Successful `Run` returns `nil` when the current frame's instruction stream is ex
 | postfix on a string, boolean, or other object | `invalid left-hand side expression in postfix operation: TYPE` |
 | postfix after an instruction besides `OpGetGlobal`, `OpGetLocal`, or `OpGetFree` | `invalid left-hand side expression in postfix operation` |
 | hash key outside integer, boolean, and string | `unusable as a hash key: TYPE` |
-| index on a value besides array+integer or hash | `index operator not supported: TYPE` |
-| `OpCall` of a callee besides a closure or builtin | `calling non-function and non-builtin` |
+| index on a value besides array+integer, bytes+integer, or hash | `index operator not supported: TYPE` |
+| `OpCall` of a callee besides a closure, builtin, or host function | `calling non-function and non-builtin` |
+| builtin or host function returns `Error` | that error message |
 | closure arity mismatch | `wrong number of arguments. Expected: N. Got: M` |
 | `OpClosure` constant of another type | `not a function: ...` |
 
-Array and hash misses push `Null` and continue. Builtin argument errors push `Error` and continue.
+Array, bytes, and hash misses push `Null` and continue. Builtin and host-function `Error` values stop `Run`.
 
 Some paths panic on the host. A top-level `return 1;` compiles to `OpReturnValue`, pops the main frame, sets `sp` to `-1`, and panics on the following push. `pop` on an empty stack, a constant index past the pool, and a frame index past `MaxFrames` also panic. Compiler output for ordinary programs stays inside those bounds.
 

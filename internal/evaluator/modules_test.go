@@ -147,8 +147,8 @@ func TestEvalUseFS(t *testing.T) {
 	}
 
 	got := evalUse(t, `use("fs"); fs.read("`+path+`");`, dir)
-	text, ok := got.(*object.String)
-	if !ok || text.Value != "hello" {
+	payload, ok := got.(*object.Bytes)
+	if !ok || string(payload.Value) != "hello" {
 		t.Fatalf("got %v", got)
 	}
 }

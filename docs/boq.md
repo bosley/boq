@@ -73,7 +73,7 @@ if err := prog.Run(); err != nil {
 | `Dir(path)` | App or library directory containing `app.boq` or `lib.boq` |
 | `Library(path)` | Library directory used to resolve `import("name")`. Repeat for each dependency |
 | `Extern(name, value)` | Inject a host function or value. The script must declare `name` with `extern` |
-| `Stdlib()` | Register the built-in native modules. This slice registers `fs` |
+| `Stdlib()` | Register the built-in native modules. This slice registers `fs` with path helpers and file handles |
 | `Module(name, members)` | Register a custom native module. Members use the same conversion as `Extern` |
 | `Verbose(w)` | Write compile and build stages to `w`. `boqc -v` uses stderr |
 | `Build()` | Validate the builder and return a `*Program` |
@@ -124,11 +124,12 @@ Boq converts each host argument to the Go parameter type, then converts the Go r
 | float | `float32`, `float64`. An integer argument is also accepted for a float parameter |
 | boolean | `bool` |
 | string | `string` |
+| bytes | `[]byte`. A string argument is also accepted for a `[]byte` parameter |
 | array | slices and Go arrays, such as `[]int64`, `[]string`, `[]Value` |
 | hash | maps whose keys convert to hash keys, such as `map[string]int64` |
 | `env` | `*Env`, `Env` |
 | callable | `*Callable` |
-| any public value | `Value`, `any`, `*Integer`, `*Float`, `*Boolean`, `*String`, `*Null`, `*Array`, `*Hash`, `*HostError` |
+| any public value | `Value`, `any`, `*Integer`, `*Float`, `*Boolean`, `*String`, `*Bytes`, `*Null`, `*Array`, `*Hash`, `*HostObject`, `*HostError` |
 | `null` | `nil` for pointers, slices, maps, interfaces, and functions |
 
 Injected non-function values use the same conversion. `Extern("retries", 3)` becomes a Boq integer. `Extern("names", []string{"a", "b"})` becomes a Boq array.
@@ -139,8 +140,8 @@ Host functions may return:
 |--------|------------|
 | no values | `null` |
 | one supported value | that value |
-| `error` | `null` when nil, otherwise a host error value |
-| `(T, error)` | `T` when the error is nil, otherwise a host error value |
+| `error` | `null` when nil, otherwise a host error that stops `Run` |
+| `(T, error)` | `T` when the error is nil, otherwise a host error that stops `Run` |
 
 Integer parameters reject overflow, such as `1000` for `int8` or `-1` for `uint8`. Variadic functions such as `func(xs ...int64) int64` accept the matching trailing arguments.
 
@@ -253,7 +254,7 @@ Boq failures are `*boq.Error` values. Hosts outside this module can inspect them
 | `KindConfig` | Builder usage, such as no input or compiling a bytecode file | `Message` |
 | `KindCompile` | Missing source, lex, parse, compile, or bytecode write | `Diagnostics`, `Sources`, `Abort` |
 | `KindLoad` | Missing or unreadable `.boqc` file | `Message` |
-| `KindRuntime` | VM failure | `Message`; `Error()` prefixes `vm error:` |
+| `KindRuntime` | VM failure, including a builtin or host `Error` | `Message`; `Error()` prefixes `vm error:` |
 
 `Diagnostic` and `Span` copy the public fields of [`diag.Diagnostic`](../internal/diag/diag.go). `Render` writes rustc-style snippets for compile diagnostics and a single line for load or runtime errors. `ColorEnabled` follows the same TTY and `NO_COLOR` rules as the CLI renderer.
 
@@ -296,7 +297,7 @@ The benchmark times only `Run`, matching a VM measurement after compile.
 | Path | Role |
 |------|------|
 | [`builder.go`](../builder.go) | `Builder`, input setters, `Dir`, `Library`, `Extern`, `Stdlib`, `Module`, `Verbose`, `Build` |
-| [`internal/stdlib/`](../internal/stdlib/fs.go) | Built-in native module environments |
+| [`internal/stdlib/`](../internal/stdlib/fs.go) | Built-in native module environments, including `fs` path helpers and file handles |
 | [`program.go`](../program.go) | `Compile`, `Save`, `Run`, `Result`, `Artifact` |
 | [`value.go`](../value.go) | Public `Value` types and hard `Type` enum |
 | [`convert.go`](../convert.go) | Convert between host Go values, public `Value`s, and internal objects |

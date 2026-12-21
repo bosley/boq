@@ -237,7 +237,7 @@ use("fs");
 let path = "` + filepath.Join(root, "notes.txt") + `";
 fs.write(path, "hello from fs");
 print(fs.exists(path));
-print(fs.read(path));
+print(string(fs.read(path)));
 `
 	prog, err := boq.New().Stdlib().Source("fs.boq", src).Build()
 	if err != nil {

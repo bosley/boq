@@ -26,6 +26,8 @@ const (
 	EnvObj              = "ENV"
 	HostFunctionObj     = "HOST_FUNCTION"
 	ExternObj           = "EXTERN"
+	BytesObj            = "BYTES"
+	HostObjectObj       = "HOST_OBJECT"
 )
 
 // Object represents Boq's object system. Every value in Boq
@@ -52,4 +54,5 @@ func init() {
 	gob.Register(&Closure{})
 	gob.Register(&Cell{})
 	gob.Register(&Env{})
+	gob.Register(&Bytes{})
 }

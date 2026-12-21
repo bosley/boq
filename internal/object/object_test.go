@@ -618,3 +618,38 @@ func TestEnvironmentConstUpdateAndHas(t *testing.T) {
 		t.Fatal("expected enclosed Update to find outer n")
 	}
 }
+
+func TestBytesInspectAndBuiltins(t *testing.T) {
+	hello := &Bytes{Value: []byte("hello")}
+	if hello.Type() != BytesObj {
+		t.Fatalf("Type = %s", hello.Type())
+	}
+	if hello.Inspect() != `bytes("hello")` {
+		t.Fatalf("Inspect = %q", hello.Inspect())
+	}
+	raw := &Bytes{Value: []byte{0x00, 0xff}}
+	if raw.Inspect() != "bytes(0x00ff)" {
+		t.Fatalf("raw Inspect = %q", raw.Inspect())
+	}
+
+	bytesBuiltin := GetBuiltinByName("bytes")
+	stringBuiltin := GetBuiltinByName("string")
+	lenBuiltin := GetBuiltinByName("len")
+
+	got := bytesBuiltin.Fn(&String{Value: "hi"})
+	payload, ok := got.(*Bytes)
+	if !ok || string(payload.Value) != "hi" {
+		t.Fatalf("bytes(string) = %v", got)
+	}
+	got = bytesBuiltin.Fn(&Array{Elements: []Object{&Integer{Value: 65}, &Integer{Value: 66}}})
+	payload, ok = got.(*Bytes)
+	if !ok || string(payload.Value) != "AB" {
+		t.Fatalf("bytes(array) = %v", got)
+	}
+	if lenBuiltin.Fn(payload).Inspect() != "2" {
+		t.Fatalf("len(bytes) = %s", lenBuiltin.Fn(payload).Inspect())
+	}
+	if stringBuiltin.Fn(payload).Inspect() != "AB" {
+		t.Fatalf("string(bytes) = %s", stringBuiltin.Fn(payload).Inspect())
+	}
+}

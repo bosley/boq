@@ -96,7 +96,7 @@ Any other letter-run is an `IDENTIFIER`. Names such as `print`, `null`, `while`,
 | `(` `)` | delimiters | Grouping, calls, `if` / `for` / `func` headers |
 | `{` `}` | delimiters | Blocks and hash literals |
 | `[` `]` | delimiters | Arrays and index expressions |
-| `.` | delimiter | Member access on an `env` namespace |
+| `.` | delimiter | Member access on an `env` namespace or host object |
 | `,` | `,` | Separators |
 | `:` | `:` | Hash pair separator |
 | `;` | `;` | Optional statement terminator; required after a `for` initializer and condition |
@@ -447,7 +447,7 @@ add(1)(2);
 print(1, 2, 3);
 ```
 
-From [`TestCallExpressionParsing`](../parser/parser_test.go), [`TestCallExpressionParameterParsing`](../parser/parser_test.go), and [`TestHashIndexExpressions`](../internal/evaluator/evaluator_test.go). Built-in names (`print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, `join`) are ordinary identifiers; the compiler and VM resolve them. See [compiler and bytecode](compiler+bytecode.md).
+From [`TestCallExpressionParsing`](../parser/parser_test.go), [`TestCallExpressionParameterParsing`](../parser/parser_test.go), and [`TestHashIndexExpressions`](../internal/evaluator/evaluator_test.go). Built-in names (`print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, `join`, `bytes`, `string`) are ordinary identifiers; the compiler and VM resolve them. See [compiler and bytecode](compiler+bytecode.md).
 
 ```mermaid
 flowchart TD
@@ -877,7 +877,7 @@ These notes record what the current parser accepts and which nearby spellings fa
 | `use` | Statement only. Names are string literals. Each name binds that module’s `env` as a const. `let x = use("fs")` is a parse error |
 | `extern` | Statement only. Declares a host name. The binding is constant |
 | `library` / `app` / `version` / `author` | Statement only. `library` is legal in `lib.boq`. `app` is legal in `app.boq`. `version` and `author` are legal in either entry file. Each takes one string |
-| `.` | Member access on `env` namespaces. `.5` remains a float |
+| `.` | Member access on `env` namespaces and host objects. `.5` remains a float |
 | Trailing commas | Accepted in hashes. Arrays, calls, and parameter lists treat a trailing comma as a parse error |
 | Semicolons | Optional after statements. Required after a `for` initializer and condition. A lone `;` errors |
 | Assignment | Statement on a bare identifier. The infix table lists arithmetic, comparison, logical, call, and index operators |

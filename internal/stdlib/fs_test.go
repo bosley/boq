@@ -42,8 +42,8 @@ func TestFSReadWriteExistsList(t *testing.T) {
 	}
 
 	got = read.(*object.HostFunction).Fn(&object.String{Value: path})
-	text, ok := got.(*object.String)
-	if !ok || text.Value != "hello" {
+	payload, ok := got.(*object.Bytes)
+	if !ok || string(payload.Value) != "hello" {
 		t.Fatalf("read = %v", got)
 	}
 

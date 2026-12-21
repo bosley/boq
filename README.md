@@ -115,6 +115,7 @@ print(greeting);
 - floats, such as `3.14`, `0.5`, and `.5`
 - booleans `true` and `false`
 - strings in double quotes
+- bytes, built with `bytes("hello")`, `bytes([104, 105])`, or `bytes()`
 - arrays, such as `[1, 2, 3]`
 - hashes, such as `{"name": "boq", "n": 1}`
 - `null`
@@ -130,8 +131,8 @@ Identifiers may use letters, `_`, and `?`, for example `has_attribute?`.
 - logical: `&&`, `||`, `!` (`&&` and `||` bind looser than `==` and short-circuit)
 - prefix: `-x`, `!x`
 - postfix: `++`, `--` (these produce a value, so `print(x++)` works)
-- index: `array[0]`, `hash["name"]`
-- member: `obj.name`
+- index: `array[0]`, `hash["name"]`, `payload[0]`
+- member: `obj.name`, including host objects such as an open file
 - call: `add(1, 2)`
 
 ### Control flow
@@ -168,7 +169,7 @@ for (let i = 0; i < 3; i++) {
 | Name | Use |
 |------|-----|
 | `print` | Print one or more values |
-| `len` | Length of an array or string |
+| `len` | Length of an array, string, or bytes |
 | `first` | First array element |
 | `last` | Last array element |
 | `rest` | Array without the first element |
@@ -176,6 +177,8 @@ for (let i = 0; i < 3; i++) {
 | `pop` | New array without the last element |
 | `split` | Split a string on a separator |
 | `join` | Join an array of strings |
+| `bytes` | Build a byte payload from a string, bytes, or array of integers 0-255 |
+| `string` | Convert bytes or a string to a string |
 
 ### Named scopes
 
@@ -203,18 +206,41 @@ print(myObject.getName());
 use("fs");
 
 print(fs.exists("notes.txt"));
-print(fs.read("notes.txt"));
+print(string(fs.read("notes.txt")));
 fs.write("notes.txt", "hello");
+
+let file = fs.open("notes.txt");
+file.seek(0, fs.SEEK_SET);
+print(string(file.read(5)));
+file.close();
 ```
 
-The `fs` module in this release is path-based:
+The `fs` module follows Go's `os` filesystem calls. Path helpers and open handles are both available. A failed call, such as opening a missing file, stops the program.
 
 | Member | Result |
 |--------|--------|
-| `fs.read(path)` | file contents as a string, or a host error |
-| `fs.write(path, contents)` | writes a string and returns `null`, or a host error |
+| `fs.read(path)` | whole file as bytes |
+| `fs.write(path, data)` | writes bytes or a string and returns `null` |
 | `fs.exists(path)` | boolean |
-| `fs.list(path)` | array of entry names, or a host error |
+| `fs.list(path)` | array of entry names |
+| `fs.readDir(path)` | array of dir entries with `name` and `isDir` |
+| `fs.stat(path)` / `fs.lstat(path)` | file info with `name`, `size`, `mode`, `modTime`, `isDir` |
+| `fs.mkdir(path)` / `fs.mkdir(path, perm)` | create one directory, default perm `0755` |
+| `fs.mkdirAll(path)` / `fs.mkdirAll(path, perm)` | create a whole path |
+| `fs.remove(path)` / `fs.removeAll(path)` | delete a file or tree |
+| `fs.rename(old, new)` | rename a path |
+| `fs.chmod(path, mode)` | change mode bits |
+| `fs.open(path)` | open for reading |
+| `fs.create(path)` | create or truncate for reading and writing |
+| `fs.openFile(path, flags, perm)` | open with integer flags or an array of flags |
+| `fs.getwd()` / `fs.chdir(path)` | working directory |
+| `fs.tempDir()` | temp directory path |
+| `fs.createTemp(dir, pattern)` | open a new temp file |
+| `fs.mkdirTemp(dir, pattern)` | create a temp directory and return its path |
+
+An open file supports `read(n)`, `write(data)`, `seek(offset, whence)`, `readAt(n, offset)`, `writeAt(data, offset)`, `close()`, `stat()`, `sync()`, `truncate(size)`, and `name()`. `read` and `readAt` return bytes. A short read or EOF returns the bytes that were available.
+
+Flag and seek constants live on the module: `O_RDONLY`, `O_WRONLY`, `O_RDWR`, `O_APPEND`, `O_CREATE`, `O_EXCL`, `O_SYNC`, `O_TRUNC`, `SEEK_SET`, `SEEK_CUR`, `SEEK_END`. Boq has no bitwise OR, so integer flags can be combined with `+` or passed as an array.
 
 Relative paths resolve against the process working directory.
 

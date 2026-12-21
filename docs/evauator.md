@@ -110,8 +110,11 @@ flowchart TB
   Object --> Boolean
   Object --> Null
   Object --> String
+  Object --> Bytes
   Object --> Array
   Object --> Hash
+  Object --> Env
+  Object --> HostObject
   Object --> Function
   Object --> Builtin
   Object --> Error
@@ -435,6 +438,7 @@ The evaluator uses two tests.
 | `Float` | true when the value differs from `0` |
 | `Array` | true when non-empty |
 | `Hash` | true when non-empty |
+| `Bytes` | true when non-empty |
 | anything else | true |
 
 `coerceObjToNativeBool` unwraps a `ReturnValue` first. `isTruthy` reads the object as given.
@@ -540,6 +544,14 @@ When both sides are numbers and at least one is `Float`, both convert with `floa
 | `==` `!=` | boolean by string content |
 | other | `Unknown operator: STRING OP STRING` |
 
+### Bytes infix
+
+| Operator | Result |
+|----------|--------|
+| `+` | concatenated `Bytes` |
+| `==` `!=` | boolean by byte content |
+| other | `Unknown operator: BYTES OP BYTES` |
+
 ### Other equality
 
 When the operands fall outside the number and string cases, `==` and `!=` use Go `==` on the interface values. Evaluator booleans and `Null` are singletons, so `true == true` and `null == null` succeed. Two separately built arrays compare by pointer, so `[1] == [1]` is `false`.
@@ -582,6 +594,9 @@ flowchart TD
   kind -->|Array and Integer index| arr["bounds check"]
   arr -->|in range| el["element"]
   arr -->|out of range or negative| n1["Null"]
+  kind -->|Bytes and Integer index| byt["bounds check"]
+  byt -->|in range| bv["byte as Integer"]
+  byt -->|out of range or negative| n3["Null"]
   kind -->|Hash| hk{"index Hashable?"}
   hk -->|yes| pair{"key present?"}
   pair -->|yes| hv["pair value"]
@@ -600,6 +615,7 @@ flowchart TD
 | `{1: 2}[1]` | `2` |
 | `{true: 5}[true]` | `5` |
 | `"hi"[0]` | `Index operator not supported: STRING` |
+| `bytes("hi")[0]` | `104` |
 | `[1][1.0]` | `Index operator not supported: ARRAY` |
 
 ## Control signals and errors
@@ -675,7 +691,7 @@ flowchart LR
 
 | Name | Arity | Accepts | Result |
 |------|-------|---------|--------|
-| `len` | 1 | `Array` or `String` | `Integer` length |
+| `len` | 1 | `Array`, `String`, or `Bytes` | `Integer` length |
 | `print` | any | any values | prints each `Inspect()` plus newline; call result `Null` |
 | `first` | 1 | `Array` | first element, or `Null` if empty |
 | `last` | 1 | `Array` | last element, or `Null` if empty |
@@ -684,6 +700,8 @@ flowchart LR
 | `pop` | 1 | `Array` | new array without the last element, or `Null` if empty |
 | `split` | 2 | `String`, `String` | `Array` of `String` pieces |
 | `join` | 2 | `Array` of `String`, `String` | joined `String` |
+| `bytes` | 0 or 1 | none, `String`, `Bytes`, or `Array` of integers 0-255 | `Bytes` |
+| `string` | 1 | `Bytes` or `String` | `String` |
 
 `push`, `pop`, and `rest` allocate a new array and leave the original array in place.
 

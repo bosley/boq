@@ -188,53 +188,50 @@ members(o);
 		t.Fatalf("eval inspect = %q, want 1", evalInspect)
 	}
 
-	_, overflow, err := runHosted(t, "extern narrow;\nnarrow(1000);\n", map[string]any{
+	_, _, err = runHosted(t, "extern narrow;\nnarrow(1000);\n", map[string]any{
 		"narrow": func(v int8) int8 { return v },
 	})
-	if err != nil {
-		t.Fatalf("overflow run: %s", err)
+	if err == nil {
+		t.Fatal("expected overflow to halt")
 	}
-	if !strings.Contains(overflow, "overflows integer") {
-		t.Fatalf("overflow result = %q", overflow)
+	if !strings.Contains(err.Error(), "overflows integer") {
+		t.Fatalf("overflow error = %q", err.Error())
 	}
 
-	_, hostErr, err := runHosted(t, "extern boom;\nboom();\n", map[string]any{
+	_, _, err = runHosted(t, "extern boom;\nboom();\n", map[string]any{
 		"boom": func() (string, error) { return "", fmt.Errorf("nope") },
 	})
-	if err != nil {
-		t.Fatalf("error return run: %s", err)
+	if err == nil {
+		t.Fatal("expected host error to halt")
 	}
-	if hostErr != "Error: nope" {
-		t.Fatalf("error return = %q", hostErr)
+	if !strings.Contains(err.Error(), "nope") {
+		t.Fatalf("error return = %q", err.Error())
 	}
 }
 
 func TestExternWrongArgKind(t *testing.T) {
 	called := false
 	src := "extern greet;\ngreet(1);\n"
-	_, result, err := runHosted(t, src, map[string]any{
+	_, _, err := runHosted(t, src, map[string]any{
 		"greet": func(name string) string {
 			called = true
 			return name
 		},
 	})
-	if err != nil {
-		t.Fatalf("run: %s", err)
+	if err == nil {
+		t.Fatal("expected conversion failure to halt")
 	}
 	if called {
 		t.Fatal("host function should not run on conversion failure")
 	}
-	if !strings.Contains(result, "expected string, got integer") {
-		t.Fatalf("result = %q", result)
+	if !strings.Contains(err.Error(), "expected string, got integer") {
+		t.Fatalf("error = %q", err.Error())
 	}
 
 	_, evalInspect, evalErr := evalHosted(t, src, map[string]any{
 		"greet": func(name string) string { return name },
 	})
-	if evalErr != "" && !strings.Contains(evalErr, "expected string, got integer") {
-		t.Fatalf("eval: %s", evalErr)
-	}
-	if !strings.Contains(evalInspect, "expected string, got integer") && !strings.Contains(evalErr, "expected string, got integer") {
+	if evalErr == "" || !strings.Contains(evalErr, "expected string, got integer") {
 		t.Fatalf("eval inspect = %q err = %q", evalInspect, evalErr)
 	}
 }

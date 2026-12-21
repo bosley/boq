@@ -22,9 +22,9 @@ func TestUseFSAgreesOnBothEngines(t *testing.T) {
 		return `
 use("fs");
 print(fs.exists("` + path + `"));
-print(fs.read("` + path + `"));
+print(string(fs.read("` + path + `")));
 fs.write("` + path + `", "updated");
-print(fs.read("` + path + `"));
+print(string(fs.read("` + path + `")));
 print(len(fs.list("` + dir + `")) > 0);
 `
 	}

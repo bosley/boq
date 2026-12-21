@@ -31,14 +31,14 @@ func TestMain(m *testing.M) {
 
 func TestCLIRunFSExample(t *testing.T) {
 	root := repoRoot(t)
-	notes := filepath.Join(root, "examples", "fs", "notes.txt")
-	t.Cleanup(func() { _ = os.Remove(notes) })
+	work := filepath.Join(root, "examples", "fs", "work")
+	t.Cleanup(func() { _ = os.RemoveAll(work) })
 
 	stdout, stderr, code := runBoqcDir(t, root, filepath.Join("examples", "fs", "main.boq"))
 	if code != 0 {
 		t.Fatalf("exit %d stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "true\nhello from fs\n") {
+	if !strings.Contains(stdout, "hello\nfrom\ntrue\nhello from fs\n") {
 		t.Fatalf("stdout = %q", stdout)
 	}
 }

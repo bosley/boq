@@ -83,6 +83,19 @@ counter();
 			inspect: "3",
 		},
 		{
+			name: "bytes",
+			source: `
+let payload = bytes("hello");
+print(len(payload));
+print(payload[1]);
+print(string(payload + bytes("!")));
+print(payload == bytes([104, 101, 108, 108, 111]));
+payload;
+`,
+			stdout:  "5\n101\nhello!\ntrue\n",
+			inspect: `bytes("hello")`,
+		},
+		{
 			name: "env",
 			source: `
 let prefix = "hi";

@@ -135,6 +135,8 @@ classDiagram
 | 6 | `pop` |
 | 7 | `split` |
 | 8 | `join` |
+| 9 | `bytes` |
+| 10 | `string` |
 
 `Bytecode()` snapshots the **current** (main) scope instructions, the shared constant pool, and `symbolTable.frameLocalCount()`. Function bodies live inside `CompiledFunction` constants. `Bytecode.Instructions` holds the main chunk. See [Functions and closures](#functions-and-closures).
 

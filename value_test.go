@@ -17,6 +17,8 @@ func TestGetTypeEnum(t *testing.T) {
 		{&Env{members: map[string]Value{"n": NewInt(1)}}, TypeEnv},
 		{&Callable{inspect: "host function"}, TypeCallable},
 		{Errorf("nope"), TypeHostError},
+		{NewBytes([]byte("boq")), TypeBytes},
+		{&HostObject{kind: "file", label: "notes.txt"}, TypeHostObject},
 	}
 
 	for _, tt := range cases {
