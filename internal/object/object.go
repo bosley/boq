@@ -25,7 +25,7 @@ const (
 	CellObj             = "CELL"
 )
 
-// Object represents monkey's object system. Every value in monkey-lang
+// Object represents Boq's object system. Every value in Boq
 // must implement this interface
 type Object interface {
 	Type() ObjectType

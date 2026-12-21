@@ -6,7 +6,7 @@ import (
 )
 
 // BuiltinFunction is a type representing functions we write in Go and
-// expose to our users inside monkey-lang
+// expose to our users inside Boq
 type BuiltinFunction func(args ...Object) Object
 
 // Builtin is our object wrapper holding a builtin function
@@ -35,7 +35,7 @@ func newError(msgWithFormatVerbs string, values ...interface{}) *Error {
 	return &Error{Message: fmt.Sprintf(msgWithFormatVerbs, values...)}
 }
 
-// Builtins defines all of Monkey's built in functions
+// Builtins defines all of Boq's built in functions
 var Builtins = []struct {
 	Name    string
 	Builtin *Builtin
@@ -177,12 +177,12 @@ func bSplit(args ...Object) Object {
 	splitOn := args[1].(*String)
 	array := strings.Split(str.Value, splitOn.Value)
 
-	monkeyArray := []Object{}
+	elements := []Object{}
 	for _, v := range array {
-		monkeyArray = append(monkeyArray, &String{Value: v})
+		elements = append(elements, &String{Value: v})
 	}
 
-	return &Array{Elements: monkeyArray}
+	return &Array{Elements: elements}
 }
 
 func bJoin(args ...Object) Object {

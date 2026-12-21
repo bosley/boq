@@ -1,36 +1,144 @@
-# Origin
+# Boq
 
-Started with the MIT licensed [monkey implementation by bradford hamilton](https://github.com/bradford-hamilton/monkey-lang)
+Boq is a small programming language with a Go implementation. Source files use the `.boq` extension. The `boqc` driver compiles a program and runs it on a bytecode VM.
 
-Since its golang and I plan on ripping everything up I figured best just start with a new git
+This tree started from the MIT-licensed [monkey implementation by Bradford Hamilton](https://github.com/bradford-hamilton/monkey-lang).
 
-- There may be stray monkeys around the code base, this is why
+## Requirements
 
-# Previously (old author readme):
+- Go 1.23 or later
 
-Extemded Monkey programming language designed in [_Writing An Interpreter In Go_](https://interpreterbook.com) and [_Writing a Compiler in Go_](https://compilerbook.com) by [Thorsten Ball](https://github.com/mrnugget). I **_highly_** recommend picking up a copy of his books.
+## Build and run
 
-I'll formally document the language and it's features at some point, but for now I'm keeping a list of the additional functionality I've added on top of original design.
+Start the REPL:
 
-All additional features (where applicable) have been implemented for both the interpreter and the compiler:
+```sh
+go run ./cmd/boqc
+```
 
-1. Ability to execute Monkey files (.mo file ext) in addition to the interactive console. This is now the default behavior. Add `--console` flag when executing to drop into the REPL instead.
-2. Both file execution and console usage respond to an `--engine=` flag where you can choose to use the evaluator or the VM.
-3. Logical operators `&&` and `||`
-4. Single line comments starting with `//`
-5. Multi line comments using `/* */`
-6. `const` variable declaration (although it only mocks let at this point until I add variable reassignment)
-7. Modulo operator `%`
-8. Postfix operators `++` and `--`
-9. Comparison operators `>=` and `<=`
-10. String comparisons using `!=` and `==`
-11. Line numbers throughout the tokens/lexer/parsing/evaluator used for better errors.
-12. Ability to have question marks in identifiers. Ex: `has_attribute?`
-13. Additional builtin functions:
-      | Type        | Builtin       |
-      |-------------|---------------|
-      | Array       | `pop`, `join` |
-      | String      | `split`       |
-14. [VS Code syntax highlighting extension](https://github.com/bradford-hamilton/vscode-monkeylang-syntax). Not yet published, but working and provides basic syntax highlighting.
-15. Add installation support through [brew](https://brew.sh)
-16. Add roughly +20% code coverage
+Run a source file:
+
+```sh
+go run ./cmd/boqc examples/program.boq
+```
+
+Build a local binary:
+
+```sh
+make build-mac
+./build/boqc examples/fibonacci.boq
+```
+
+`make run` starts the REPL. `make test` runs the test suite.
+
+### CLI
+
+Flags must come before the file path.
+
+| Command | What it does |
+|---------|----------------|
+| `boqc` | Start the REPL |
+| `boqc file.boq` | Compile and run a source file |
+| `boqc -c file.boq` | Compile source to `file.boqc` |
+| `boqc -c -o out.boqc file.boq` | Compile source to a chosen bytecode path |
+| `boqc file.boqc` | Load and run a bytecode file |
+
+The REPL keeps globals across lines and prints the last value of each line. Running a file prints only what the program writes with `print`.
+
+## Language
+
+```boq
+let greeting = "hello";
+const n = 3;
+
+let add = func(a, b) {
+  return a + b;
+};
+
+print(add(1, 2));
+print(greeting);
+```
+
+### Bindings
+
+- `let` declares a mutable name
+- `const` declares a name that cannot be reassigned
+- `name = value` assigns to an existing `let` binding
+- `let` and `const` inside `if` and `for` blocks stay in those blocks
+
+### Values
+
+- integers, such as `42`
+- floats, such as `3.14`, `0.5`, and `.5`
+- booleans `true` and `false`
+- strings in double quotes
+- arrays, such as `[1, 2, 3]`
+- hashes, such as `{"name": "boq", "n": 1}`
+- `null`
+
+Mixed integer and float arithmetic promotes to float. Integer `/` stays integer division, so `5 / 2` is `2` and `5 / 2.0` is `2.5`.
+
+Identifiers may use letters, `_`, and `?`, for example `has_attribute?`.
+
+### Operators
+
+- arithmetic: `+`, `-`, `*`, `/`, `%`
+- comparison: `==`, `!=`, `<`, `>`, `<=`, `>=`
+- logical: `&&`, `||`, `!` (`&&` and `||` bind looser than `==` and short-circuit)
+- prefix: `-x`, `!x`
+- postfix: `++`, `--` (these produce a value, so `print(x++)` works)
+- index: `array[0]`, `hash["name"]`
+- call: `add(1, 2)`
+
+### Control flow
+
+```boq
+if (n > 0) {
+  print("positive");
+} else {
+  print("other");
+}
+
+for (let i = 0; i < 3; i++) {
+  if (i == 1) {
+    continue;
+  }
+  print(i);
+}
+```
+
+`break` and `continue` apply to the innermost `for` loop. `continue` still runs the loop's post clause.
+
+### Comments
+
+```boq
+// single-line comment
+
+/*
+  multi-line comment
+*/
+```
+
+### Builtins
+
+| Name | Use |
+|------|-----|
+| `print` | Print one or more values |
+| `len` | Length of an array or string |
+| `first` | First array element |
+| `last` | Last array element |
+| `rest` | Array without the first element |
+| `push` | New array with a value appended |
+| `pop` | New array without the last element |
+| `split` | Split a string on a separator |
+| `join` | Join an array of strings |
+
+## Examples
+
+- [examples/program.boq](examples/program.boq) walks through the current language features
+- [examples/fibonacci.boq](examples/fibonacci.boq) defines recursive Fibonacci; the file itself does not call `print`
+- [examples/bug-1.boq](examples/bug-1.boq) shows closures and a call-arity error
+
+## License
+
+MIT. See [LICENSE](LICENSE).

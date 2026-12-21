@@ -15,16 +15,6 @@ import (
 	"github.com/bosley/boq/internal/vm"
 )
 
-// Oops ...need I explain?
-const Oops = `            __,__
-ooooooo                                      oo
-o888   888o   ooooooo  ooooooooo    oooooooo8 8888
-888     888 888     888 888    888 888ooooooo 8888
-888o   o888 888     888 888    888         888 88
-  88ooo88     88ooo88   888ooo88   88oooooo88  oo
-                       o888
-`
-
 // Start - starts REPL, passes stdin to lexer line by line
 func Start(in io.Reader, out io.Writer) {
 	scanner := bufio.NewScanner(in)
@@ -62,7 +52,7 @@ func Start(in io.Reader, out io.Writer) {
 		}
 
 		if err := compileAndExecute(symbolTable, constants, program, globals, out); err != nil {
-			fmt.Fprintf(out, "Woops! Compilation failed:\n %s\n", err)
+			fmt.Fprintf(out, "Compilation failed:\n %s\n", err)
 			continue
 		}
 	}
@@ -95,7 +85,7 @@ func compileAndExecute(
 	machine := vm.NewWithGlobalsState(code, globals)
 	err = machine.Run()
 	if err != nil {
-		fmt.Fprintf(out, "Woops! Executing bytecode failed:\n %s\n", err)
+		fmt.Fprintf(out, "Executing bytecode failed:\n %s\n", err)
 	}
 
 	lastPopped := machine.LastPoppedStackElement()
@@ -108,9 +98,7 @@ func compileAndExecute(
 }
 
 func printParserErrors(out io.Writer, errors []string) {
-	io.WriteString(out, Oops)
-	io.WriteString(out, "Oops! We ran into some monkey business here!\n")
-	io.WriteString(out, " parser errors:\n")
+	io.WriteString(out, "Parse errors:\n")
 	for _, msg := range errors {
 		io.WriteString(out, "\t"+msg+"\n")
 	}

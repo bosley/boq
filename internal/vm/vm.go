@@ -21,13 +21,13 @@ const GlobalsSize = 65536
 // True, False, and Null - immutable & unique. No need to create new objects in memory each time we
 // need one. Makes comparison easier as well because they always point to same place in memory
 
-// True - Pointer to a Monkey object.Boolean with value true
+// True - Pointer to a Boq object.Boolean with value true
 var True = &object.Boolean{Value: true}
 
-// False - Pointer to a Monkey object.Boolean of value false
+// False - Pointer to a Boq object.Boolean of value false
 var False = &object.Boolean{Value: false}
 
-// Null - Pointer to a Monkey object.Null
+// Null - Pointer to a Boq object.Null
 var Null = &object.Null{}
 
 // VM defines our Virtual Machine. It holds our constant pool, instructions, a stack, and an integer (index)

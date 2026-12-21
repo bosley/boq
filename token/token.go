@@ -1,7 +1,7 @@
 // Package token defines the lexical tokens of the Boq language.
 package token
 
-// Define all of monkey's tokens
+// Define all of Boq's tokens
 const (
 	Illegal = "ILLEGAL" // Token/character we don't know about
 	EOF     = "EOF"     // End of file
@@ -59,7 +59,7 @@ const (
 // Type is a type alias for a string
 type Type string
 
-// Token is a struct representing a Monkey token - holds a Type and a Literal
+// Token is a struct representing a Boq token - holds a Type and a Literal
 type Token struct {
 	Type    Type
 	Literal string
