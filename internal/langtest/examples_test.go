@@ -205,6 +205,56 @@ func TestExampleInteropHost(t *testing.T) {
 	}
 }
 
+func TestExampleInteropModules(t *testing.T) {
+	root := repoRoot(t)
+	prog, err := boq.New().
+		File(filepath.Join(root, "examples", "interop", "modules.boq")).
+		Stdlib().
+		Module("demo", map[string]any{
+			"greet": func(name string) string { return "hello, " + name },
+		}).
+		Build()
+	if err != nil {
+		t.Fatalf("interop modules build: %s", err)
+	}
+	var runErr error
+	stdout := CapturePrint(t, func() {
+		runErr = prog.Run()
+	})
+	if runErr != nil {
+		t.Fatalf("interop modules run: %s", runErr)
+	}
+	want := "hello, josh\ntrue\n"
+	if stdout != want {
+		t.Fatalf("interop modules stdout = %q, want %q", stdout, want)
+	}
+}
+
+func TestExampleFS(t *testing.T) {
+	root := t.TempDir()
+	src := `
+use("fs");
+let path = "` + filepath.Join(root, "notes.txt") + `";
+fs.write(path, "hello from fs");
+print(fs.exists(path));
+print(fs.read(path));
+`
+	prog, err := boq.New().Stdlib().Source("fs.boq", src).Build()
+	if err != nil {
+		t.Fatalf("fs build: %s", err)
+	}
+	var runErr error
+	stdout := CapturePrint(t, func() {
+		runErr = prog.Run()
+	})
+	if runErr != nil {
+		t.Fatalf("fs run: %s", runErr)
+	}
+	if stdout != "true\nhello from fs\n" {
+		t.Fatalf("fs stdout = %q", stdout)
+	}
+}
+
 func TestExampleBytecodeRoundTrip(t *testing.T) {
 	root := repoRoot(t)
 	src := filepath.Join(root, "examples", "some_other_file.boq")

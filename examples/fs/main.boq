@@ -1,0 +1,8 @@
+use("fs");
+
+let path = "examples/fs/notes.txt";
+fs.write(path, "hello from fs");
+print(fs.exists(path));
+print(fs.read(path));
+print(fs.list("examples/fs"));
+fs.write(path, "");

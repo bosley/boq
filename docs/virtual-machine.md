@@ -47,6 +47,7 @@ The VM receives a [`compiler.Bytecode`](../internal/compiler/bytecode.go) value:
 | `Constants` | Integers, floats, strings, and `CompiledFunction` objects |
 | `NumLocals` | Stack slots reserved for main-frame locals, such as `let` bindings inside a top-level `if` or `for` |
 | `Pages` | Compiled imported files or linked libraries, each with instructions, locals, exports, and an optional private constant pool |
+| `Modules` | Native module names required by `use` |
 | `Exports` | Root names published by a library or app unit |
 
 ## How to run a program
@@ -56,11 +57,11 @@ Build and CLI details are in the project [README](../README.md) and [docs/readme
 | Command | VM entry |
 |---------|----------|
 | `go run ./cmd/boqc` | REPL: compile each line, `vm.NewWithGlobalsState`, print `LastPoppedStackElement` |
-| `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.New` and `Run`. Prints program `print` output |
-| `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.New` / `Run` path |
+| `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.NewWithHost` and `Run`. Prints program `print` output |
+| `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.NewWithHost` / `Run` path |
 | `go run ./cmd/boqc -c file.boq` | `boq.Program.Compile` and `Save`. The VM stays idle |
 | `go run ./cmd/boqc libdir` | Build the library, then run `tests/*.boq` on the VM |
-| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.New` and `Run` |
+| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.NewWithHost` and `Run` |
 | `go run ./cmd/boqc -v file.boq` | Same file run, with parse/compile/run stages on stderr |
 | `go run ./cmd/benchmark -engine=vm` | Time `boq.Program.Run` on a Fibonacci program and print `Result` |
 
@@ -123,6 +124,8 @@ flowchart TB
 | `frames` | Array of `MaxFrames` (1024) frame pointers |
 | `framesIndex` | Number of active frames. Current frame is `frames[framesIndex-1]` |
 | `maxFramesUsed` | High-water mark used when recycling frame objects |
+| `host` | Host values for declared `extern` names |
+| `modules` | Native module environments resolved by `OpGetModule` |
 
 | Constant / singleton | Value |
 |----------------------|-------|
@@ -256,6 +259,7 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpImport` | `uint16` page | | run the page with a fresh globals slice and that page's constant pool |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
 | `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |
+| `OpGetModule` | `uint16` name | push module env | `unresolved module <name>` if the host omitted it |
 
 `<` and `<=` are compiled as swapped operands plus `OpGreater` / `OpGreaterEqual`. `&&` and `||` are compiled as coerce-jumps. The VM implements `OpAnd` and `OpOr` when those bytes appear.
 
@@ -518,6 +522,8 @@ The inner assignment is `OpSetFree`. The outer `n` and the inner free slot share
 Builtin calls run in the current frame. `callBuiltin` slices the arguments, invokes the Go function, pops the arguments and the builtin, and pushes the result. A Go `nil` result becomes `Null`. `print` returns `nil`, so `print(...)` evaluates to `null`.
 
 Host functions loaded with `OpGetExtern` are called the same way. The public `boq` package converts arguments to the Go signature before the host function runs. A missing host symbol fails `Run` with `unresolved extern <name>`.
+
+`OpGetModule` looks up the name in the VM module table and pushes that `env`. `fs.read(...)` is then ordinary member access and a host-function call. A loaded `.boqc` file whose host omitted a required module fails `Run` with `unresolved module <name>`. Imported pages keep their own globals, so they bind `fs` only when that page itself runs `use("fs")`.
 
 ## Builtins
 

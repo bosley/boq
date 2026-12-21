@@ -22,11 +22,17 @@ func FromFileWithLibraries(path string, libraries project.LibrarySet) Originator
 
 // FromFileWithLibrariesTrace compiles a source file with optional verbose logging.
 func FromFileWithLibrariesTrace(path string, libraries project.LibrarySet, log *trace.Logger) Originator {
+	return FromFileWithLibrariesTraceModules(path, libraries, nil, log)
+}
+
+// FromFileWithLibrariesTraceModules compiles a source file with libraries and native module names.
+func FromFileWithLibrariesTraceModules(path string, libraries project.LibrarySet, modules []string, log *trace.Logger) Originator {
 	return &fileOrigin{
 		path:      path,
 		errors:    make([]diag.Diagnostic, 0),
 		sources:   make(map[string]string),
 		libraries: libraries,
+		modules:   append([]string(nil), modules...),
 		trace:     log,
 	}
 }
@@ -37,6 +43,7 @@ type fileOrigin struct {
 	errors    []diag.Diagnostic
 	sources   map[string]string
 	libraries project.LibrarySet
+	modules   []string
 	trace     *trace.Logger
 }
 
@@ -90,6 +97,7 @@ func (x *fileOrigin) Bytecode() compiler.Bytecode {
 	c := compiler.NewWithFile(x.path)
 	c.SetSource(x.path, x.source)
 	c.SetLibraries(x.libraries)
+	c.SetModules(x.modules)
 	c.SetTrace(x.trace)
 	e := c.Compile(a)
 	for path, src := range c.Sources() {

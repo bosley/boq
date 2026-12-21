@@ -21,6 +21,7 @@ type Context struct {
 	Exports       map[string]bool
 	ExportConsts  map[string]bool
 	Host          map[string]object.Object
+	Modules       map[string]object.Object
 	EntryKind     string
 	UnitName      string
 	UnitVersion   string
@@ -55,6 +56,7 @@ func (c *Context) cloneForScope(exportAllowed bool, inEnv bool) *Context {
 		Exports:       c.Exports,
 		ExportConsts:  c.ExportConsts,
 		Host:          c.Host,
+		Modules:       c.Modules,
 		EntryKind:     c.EntryKind,
 		UnitName:      c.UnitName,
 		UnitVersion:   c.UnitVersion,
@@ -88,8 +90,14 @@ func EvalWithDir(node ast.Node, env *object.Environment, dir string) object.Obje
 
 // EvalWithHost evaluates node with import paths and a host extern table.
 func EvalWithHost(node ast.Node, env *object.Environment, dir string, host map[string]object.Object) object.Object {
+	return EvalWithHostModules(node, env, dir, host, nil)
+}
+
+// EvalWithHostModules evaluates node with host externs and native modules.
+func EvalWithHostModules(node ast.Node, env *object.Environment, dir string, host map[string]object.Object, modules map[string]object.Object) object.Object {
 	ctx := NewContext(dir)
 	ctx.Host = host
+	ctx.Modules = modules
 	return EvalWithContext(node, env, ctx)
 }
 
@@ -263,6 +271,9 @@ func evalNode(node ast.Node, env *object.Environment, ctx *Context) object.Objec
 
 	case *ast.ImportStatement:
 		return evalImportStatement(node, env, ctx)
+
+	case *ast.UseStatement:
+		return evalUseStatement(node, env, ctx)
 
 	case *ast.ExternStatement:
 		return evalExternStatement(node, env)
@@ -839,6 +850,7 @@ func evalEnvLiteral(node *ast.EnvLiteral, env *object.Environment, ctx *Context)
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
 		Host:          ctx.Host,
+		Modules:       ctx.Modules,
 		LoadingLibs:   ctx.LoadingLibs,
 		Libraries:     ctx.Libraries,
 	}
@@ -874,8 +886,34 @@ func evalExportStatement(node *ast.ExportStatement, env *object.Environment, ctx
 	return nil
 }
 
+func evalUseStatement(node *ast.UseStatement, env *object.Environment, ctx *Context) object.Object {
+	for _, nameLit := range node.Names {
+		name := nameLit.Value
+		if env.Has(name) {
+			return newError("Line %d: use collision: %s already defined in this scope", node.Token.Line, name)
+		}
+		if _, ok := builtinFunctions[name]; ok {
+			return newError("Line %d: use collision: %s already defined in this scope", node.Token.Line, name)
+		}
+		if ctx == nil || ctx.Modules == nil {
+			return newError("unresolved module %s", name)
+		}
+		mod, found := ctx.Modules[name]
+		if !found {
+			return newError("unresolved module %s", name)
+		}
+		env.SetConst(name, mod)
+	}
+	return nil
+}
+
 func evalImportStatement(node *ast.ImportStatement, env *object.Environment, ctx *Context) object.Object {
 	for _, pathLit := range node.Paths {
+		if !project.IsSourceImport(pathLit.Value) && ctx != nil && ctx.Modules != nil {
+			if _, ok := ctx.Modules[pathLit.Value]; ok {
+				return newError("Line %d: %s is a native module; use use(\"%s\")", node.Token.Line, pathLit.Value, pathLit.Value)
+			}
+		}
 		var imported *object.Env
 		var errObj *object.Error
 		if project.IsSourceImport(pathLit.Value) {
@@ -943,6 +981,7 @@ func loadImportedModule(path string, ctx *Context) (*object.Env, *object.Error) 
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
 		Host:          ctx.Host,
+		Modules:       ctx.Modules,
 		LoadingLibs:   ctx.LoadingLibs,
 		ImportedNames: make(map[string]bool),
 		Libraries:     ctx.Libraries,
@@ -1085,6 +1124,7 @@ func loadImportedLibrary(name string, ctx *Context) (*object.Env, *object.Error)
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
 		Host:          ctx.Host,
+		Modules:       ctx.Modules,
 		EntryKind:     "library",
 		LoadingLibs:   ctx.LoadingLibs,
 		ImportedNames: make(map[string]bool),

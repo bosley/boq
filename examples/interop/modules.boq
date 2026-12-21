@@ -1,0 +1,4 @@
+use("fs", "demo");
+
+print(demo.greet("josh"));
+print(fs.exists("."));

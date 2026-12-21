@@ -321,6 +321,7 @@ Types and spellings come from [`token/token.go`](../token/token.go). `Token.Type
 | `env` | `Env` | `ENV` |
 | `export` | `Export` | `EXPORT` |
 | `import` | `Import` | `IMPORT` |
+| `use` | `Use` | `USE` |
 | `extern` | `Extern` | `EXTERN` |
 | `library` | `Library` | `LIBRARY` |
 | `app` | `App` | `APP` |
@@ -403,6 +404,7 @@ sequenceDiagram
 | `FOR` | next must be `(` | `parseForStatement` | `ForStatement` |
 | `EXPORT` | next is identifier or `const` | `parseExportStatement` | `ExportStatement` |
 | `IMPORT` | next must be `(` | `parseImportStatement` | `ImportStatement` |
+| `USE` | next must be `(` | `parseUseStatement` | `UseStatement` |
 | `EXTERN` | next must be identifier | `parseExternStatement` | `ExternStatement` |
 | `LIBRARY` | next must be a string | `parseLibraryStatement` | `LibraryStatement` |
 | `APP` | next must be a string | `parseAppStatement` | `AppStatement` |
@@ -574,6 +576,7 @@ flowchart TD
 | `ContinueStatement` | [`ast/continue_statement.go`](../ast/continue_statement.go) | `Token` |
 | `ExportStatement` | [`ast/export_statement.go`](../ast/export_statement.go) | `Token`, `Name`, `Value`, `Constant` |
 | `ImportStatement` | [`ast/import_statement.go`](../ast/import_statement.go) | `Token`, `Paths []*StringLiteral` |
+| `UseStatement` | [`ast/use_statement.go`](../ast/use_statement.go) | `Token`, `Names []*StringLiteral` |
 | `ExternStatement` | [`ast/extern_statement.go`](../ast/extern_statement.go) | `Token`, `Name *Identifier` |
 | `LibraryStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Name string` |
 | `AppStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Name string` |
@@ -674,7 +677,7 @@ Originators stop when `parser.Parse` returns any error. `ParseProgram` can still
 |------|----------------|
 | [`lexer/lexer_test.go`](../lexer/lexer_test.go) | Token types, literals, 1-based lines, comments, `for` / `break` / `continue`, floats, illegal `&` and `\|`, unterminated strings, `5.`, identifier `x1` |
 | [`parser/parser_test.go`](../parser/parser_test.go) | Statements, expressions, precedence strings, arrays, hashes, indexes, calls, `Parse` helper errors, documented invalid syntax, and `library` / `app` / `version` / `author` |
-| [`ast/ast_test.go`](../ast/ast_test.go) | `TokenLiteral` and `String` for each node type, including `env`, `export`, `import`, metadata, and member nodes |
+| [`ast/ast_test.go`](../ast/ast_test.go) | `TokenLiteral` and `String` for each node type, including `env`, `export`, `import`, `use`, metadata, and member nodes |
 | [`internal/origin/origin_test.go`](../internal/origin/origin_test.go) | File load, parse errors, compile errors such as assigning to a `const`, successful AST and bytecode |
 
 Run them with `go test ./lexer ./parser ./ast ./internal/origin` or `make test`. Full-program coverage lives in [`internal/langtest`](../internal/langtest/corpus_test.go): a shared corpus on the VM and evaluator, golden runs of [`examples/`](../examples/), and a `.boqc` round trip. CLI subprocess tests are in [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go). The REPL session is in [`internal/repl/repl_test.go`](../internal/repl/repl_test.go).

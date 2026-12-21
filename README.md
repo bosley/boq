@@ -71,7 +71,7 @@ if err := prog.Run(); err != nil {
 }
 ```
 
-A host can inject functions and values. The script declares those names with `extern`. Host functions use ordinary Go signatures; Boq converts arguments and returns. Supported parameter and result kinds include integers, floats, booleans, strings, slices, maps, `*Env`, and `Value`. The full table is in [docs/boq.md](docs/boq.md#supported-go-types).
+A host can inject functions and values. The script declares those names with `extern`. Host functions use ordinary Go signatures; Boq converts arguments and returns. Supported parameter and result kinds include integers, floats, booleans, strings, slices, maps, `*Env`, and `Value`. The full table is in [docs/boq.md](docs/boq.md#supported-go-types). Native modules are registered with `Stdlib()` or `Module(name, members)` and loaded in the script with `use`.
 
 ```go
 prog, err := boq.New().
@@ -107,6 +107,7 @@ print(greeting);
 - `let` and `const` inside `if` and `for` blocks stay in those blocks
 - `export` publishes a name from a file or `env` body; `export const` publishes a constant
 - `extern` declares a host-injected name; the binding is constant
+- `use("fs")` binds a native module `env` named `fs`; the binding is constant
 
 ### Values
 
@@ -196,6 +197,27 @@ print(myObject.getName());
 
 `import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. A path that ends in `.boq` is a source import. Any other `import` path is a library name. `import("math")` loads a library by name. The build must be given that library directory with `-l` or `Library(path)`. A library may import another library by name when that second directory is also given. `import` is a statement, so `let x = import("file.boq")` is a parse error.
 
+`use("fs")` binds a native module as a const `env` named `fs`. After that, `fs.read(...)` is ordinary member access and a call. `boqc` and the REPL provide the standard modules. An embedding host opts in with `Stdlib()` or `Module(...)`. Imported files stay isolated, so a library or imported `.boq` file that needs `fs` writes `use("fs")` itself. `use` is a statement, so `let x = use("fs")` is a parse error. When `fs` is a native module, `import("fs")` is a compile error that asks for `use("fs")`.
+
+```boq
+use("fs");
+
+print(fs.exists("notes.txt"));
+print(fs.read("notes.txt"));
+fs.write("notes.txt", "hello");
+```
+
+The `fs` module in this release is path-based:
+
+| Member | Result |
+|--------|--------|
+| `fs.read(path)` | file contents as a string, or a host error |
+| `fs.write(path, contents)` | writes a string and returns `null`, or a host error |
+| `fs.exists(path)` | boolean |
+| `fs.list(path)` | array of entry names, or a host error |
+
+Relative paths resolve against the process working directory.
+
 A library directory has `lib.boq` with `library`, `version`, and `author`, then re-exports. An app directory has `app.boq` with `app`, `version`, and `author`. Directory builds write `build/` artifacts and reuse them when hashes match. Building a library registers that library for its own `lib.boq` and tests. An app build writes each linked library into the app `build/` and recompiles that library only when its sources change. `boqc -v` prints those stages, including each library path checked for `lib.boq`.
 
 ```sh
@@ -226,7 +248,8 @@ Restart the editor after installing.
 - [examples/env.boq](examples/env.boq) builds an inline `env` and uses exported members
 - [examples/some_file.boq](examples/some_file.boq) exports a namespace for importers
 - [examples/some_other_file.boq](examples/some_other_file.boq) imports that file and calls a lifted export
-- [examples/interop](examples/interop) embeds Boq, injects host functions and values, and imports a Boq library
+- [examples/fs](examples/fs) loads the native `fs` module with `use("fs")`
+- [examples/interop](examples/interop) embeds Boq, injects host functions and values, imports a Boq library, and loads `fs` plus a custom module
 - [examples/libs/math](examples/libs/math) is a library with `lib.boq` and tests
 - [examples/app](examples/app) is an app that imports `math`
 - [examples/errors/](examples/errors/) holds small programs that fail with numbered lex, parse, and compile diagnostics

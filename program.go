@@ -31,14 +31,16 @@ type Program struct {
 	artifact     string
 	unitKind     string
 
-	bytecode  compiler.Bytecode
-	compiled  bool
-	machine   *vm.VM
-	ran       bool
-	result    string
-	externs   map[string]object.Object
-	libraries project.LibrarySet
-	trace     *trace.Logger
+	bytecode    compiler.Bytecode
+	compiled    bool
+	machine     *vm.VM
+	ran         bool
+	result      string
+	externs     map[string]object.Object
+	libraries   project.LibrarySet
+	modules     map[string]object.Object
+	moduleNames []string
+	trace       *trace.Logger
 }
 
 // Compile parses and compiles source into bytecode. Bytecode inputs cannot be
@@ -89,7 +91,7 @@ func (p *Program) Run() error {
 
 	if p.kind == inputDir && p.unitKind == compiler.KindLibrary {
 		p.trace.Printf("run library tests for %s", p.bytecode.Name)
-		if err := build.RunLibraryTestsTrace(p.dir, p.bytecode.Name, &p.bytecode, p.libraries, p.trace); err != nil {
+		if err := build.RunLibraryTestsTraceModules(p.dir, p.bytecode.Name, &p.bytecode, p.libraries, p.moduleNames, p.modules, p.trace); err != nil {
 			return libraryTestError(err)
 		}
 		p.ran = true
@@ -98,7 +100,7 @@ func (p *Program) Run() error {
 	}
 
 	p.trace.Printf("run")
-	machine := vm.NewWithExterns(&p.bytecode, p.externs)
+	machine := vm.NewWithHost(&p.bytecode, p.externs, p.modules)
 	p.machine = machine
 	p.ran = false
 	p.result = ""
@@ -131,7 +133,7 @@ func (p *Program) ensureBytecode() error {
 
 func (p *Program) compileFile() error {
 	p.trace.Printf("input %s (source file)", p.file)
-	originator := origin.FromFileWithLibrariesTrace(p.file, p.libraries, p.trace)
+	originator := origin.FromFileWithLibrariesTraceModules(p.file, p.libraries, p.moduleNames, p.trace)
 	originator.Reset()
 
 	if !originator.Ready() {
@@ -164,7 +166,7 @@ func (p *Program) compileDir() error {
 		return compileError(err.Error(), []diag.Diagnostic{diag.Driver(code, err.Error())}, nil, false)
 	}
 	p.trace.Printf("input %s (%s directory)", p.dir, kind)
-	result, err := build.BuildDirTrace(p.dir, p.libraries, p.trace)
+	result, err := build.BuildDirTraceModules(p.dir, p.libraries, p.moduleNames, p.trace)
 	if err != nil {
 		return dirCompileError(err)
 	}
@@ -286,6 +288,7 @@ func (p *Program) compileSource() error {
 	c := compiler.New()
 	c.SetSource(p.sourceName, p.sourceText)
 	c.SetLibraries(p.libraries)
+	c.SetModules(p.moduleNames)
 	c.SetTrace(p.trace)
 	if err := c.Compile(program); err != nil {
 		for path, src := range c.Sources() {

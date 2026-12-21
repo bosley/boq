@@ -13,6 +13,7 @@ import (
 	"github.com/bosley/boq/internal/evaluator"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/origin"
+	"github.com/bosley/boq/internal/stdlib"
 	"github.com/bosley/boq/internal/vm"
 )
 
@@ -79,6 +80,7 @@ func compileAndExecute(
 ) error {
 	comp := compiler.NewWithState(symbolTable, constants)
 	comp.SetSource(replFilename, line)
+	comp.SetModules(stdlib.Names())
 	err := comp.Compile(program)
 	if err != nil {
 		return err
@@ -88,6 +90,7 @@ func compileAndExecute(
 	constants = code.Constants
 
 	machine := vm.NewWithGlobalsState(code, globals)
+	machine.SetModules(stdlib.Modules())
 	err = machine.Run()
 	if err != nil {
 		fmt.Fprintf(out, "Executing bytecode failed:\n %s\n", err)

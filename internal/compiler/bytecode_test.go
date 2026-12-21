@@ -132,7 +132,7 @@ func TestBytecodeLoadLegacyWithoutUnitFields(t *testing.T) {
 	if err := loaded.Load(path); err != nil {
 		t.Fatalf("load legacy: %s", err)
 	}
-	if loaded.NumLocals != 0 || loaded.Pages != nil || loaded.Exports != nil {
+	if loaded.NumLocals != 0 || loaded.Pages != nil || loaded.Exports != nil || loaded.Modules != nil {
 		t.Fatalf("legacy defaults = %+v", loaded)
 	}
 
@@ -184,6 +184,29 @@ func TestBytecodeLoadLegacyPageWithoutConstants(t *testing.T) {
 	}
 	if loaded.Pages[0].Constants != nil {
 		t.Fatal("expected legacy page to keep a nil constant pool")
+	}
+}
+
+func TestBytecodeSaveLoadModules(t *testing.T) {
+	program := parseProgram(t, `use("fs");`)
+	comp := compiler.New()
+	comp.SetModules([]string{"fs"})
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	original := comp.Bytecode()
+	path := filepath.Join(t.TempDir(), "modules.boqc")
+	if err := original.Save(path); err != nil {
+		t.Fatalf("save: %s", err)
+	}
+
+	var loaded compiler.Bytecode
+	if err := loaded.Load(path); err != nil {
+		t.Fatalf("load: %s", err)
+	}
+	if len(loaded.Modules) != 1 || loaded.Modules[0] != "fs" {
+		t.Fatalf("modules = %#v, want [fs]", loaded.Modules)
 	}
 }
 

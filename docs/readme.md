@@ -17,7 +17,7 @@ This tree started from the MIT-licensed [monkey implementation by Bradford Hamil
 
 ## What Boq is
 
-Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`. `import("file.boq")` loads a source file. `import("math")` loads a library named by a `-l` or `Library(path)` directory. Host programs inject names that scripts declare with `extern`. Library and app directories use `lib.boq` and `app.boq`.
+Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`. `import("file.boq")` loads a source file. `import("math")` loads a library named by a `-l` or `Library(path)` directory. Host programs inject names that scripts declare with `extern`. Native modules are bound with `use("fs")`. Library and app directories use `lib.boq` and `app.boq`.
 
 The default engine is the bytecode VM. The CLI compiles `.boq` source, can write `.boqc` bytecode files, and can load those files back into the VM. The REPL compiles each line and runs it on the VM, keeping globals and the compiler symbol table across lines.
 
@@ -112,7 +112,7 @@ flowchart TB
 | [`token.Token`](../token/token.go) | Lexeme type, literal, and line |
 | [`ast.RootNode`](../ast/ast.go) | Program: a list of statements |
 | [`compiler.SymbolTable`](../internal/compiler/symbol_table.go) | Global, local, builtin, extern, free, and block names |
-| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, `NumLocals`, imported pages, and extern names |
+| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, `NumLocals`, imported pages, extern names, and required native modules |
 | [`code.Instructions`](../internal/code/code.go) | Byte opcodes and operands |
 | [`object.CompiledFunction`](../internal/object/compiled_function.go) | Function body as bytecode |
 | [`object.Closure`](../internal/object/closure.go) | Compiled function plus captured free values |
@@ -159,8 +159,9 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`internal/vm/`](../internal/vm/vm.go) | Bytecode VM and call frames |
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
+| [`internal/stdlib/`](../internal/stdlib/fs.go) | Built-in native modules; this slice ships path-based `fs` |
 | [`internal/diag/`](../internal/diag/diag.go) | Numbered diagnostics and rustc-style rendering |
-| [`examples/`](../examples/program.boq) | Sample `.boq` programs, [`examples/libs/math`](../examples/libs/math), [`examples/app`](../examples/app), and [`examples/interop`](../examples/interop) |
+| [`examples/`](../examples/program.boq) | Sample `.boq` programs, [`examples/fs`](../examples/fs), [`examples/libs/math`](../examples/libs/math), [`examples/app`](../examples/app), and [`examples/interop`](../examples/interop) |
 | [`internal/langtest/`](../internal/langtest/corpus_test.go) | Shared language corpus, example golden runs, bytecode round trip |
 | [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
 | [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test`, `cover` |

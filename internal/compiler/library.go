@@ -162,12 +162,12 @@ func (c *Compiler) compileLibraryNamed(name string) (*Bytecode, error) {
 	}
 	c.trace.Printf("    lookup %s -> %s", name, dir)
 	c.trace.Printf("    compile library %s from source", name)
-	return compileLibraryDir(dir, c.libraryLoader, c.libraries, c.loadingLibs, c.trace)
+	return compileLibraryDir(dir, c.libraryLoader, c.libraries, c.loadingLibs, c.moduleNames(), c.trace)
 }
 
 // CompileLibraryDir compiles a library directory's lib.boq.
 func CompileLibraryDir(dir string) (*Bytecode, error) {
-	return compileLibraryDir(dir, nil, nil, map[string]bool{}, nil)
+	return compileLibraryDir(dir, nil, nil, map[string]bool{}, nil, nil)
 }
 
 // CompileLibraryDirWithLoader compiles a library directory with a cache loader.
@@ -177,10 +177,15 @@ func CompileLibraryDirWithLoader(dir string, loader LibraryLoader, libraries pro
 
 // CompileLibraryDirWithLoaderTrace compiles a library directory with verbose logging.
 func CompileLibraryDirWithLoaderTrace(dir string, loader LibraryLoader, libraries project.LibrarySet, log *trace.Logger) (*Bytecode, error) {
-	return compileLibraryDir(dir, loader, libraries, map[string]bool{}, log)
+	return CompileLibraryDirWithLoaderTraceModules(dir, loader, libraries, nil, log)
 }
 
-func compileLibraryDir(dir string, loader LibraryLoader, libraries project.LibrarySet, loading map[string]bool, log *trace.Logger) (*Bytecode, error) {
+// CompileLibraryDirWithLoaderTraceModules compiles a library with native module names.
+func CompileLibraryDirWithLoaderTraceModules(dir string, loader LibraryLoader, libraries project.LibrarySet, modules []string, log *trace.Logger) (*Bytecode, error) {
+	return compileLibraryDir(dir, loader, libraries, map[string]bool{}, modules, log)
+}
+
+func compileLibraryDir(dir string, loader LibraryLoader, libraries project.LibrarySet, loading map[string]bool, modules []string, log *trace.Logger) (*Bytecode, error) {
 	path := filepath.Join(dir, project.LibFile)
 	log.Printf("  parse %s", path)
 	src, err := os.ReadFile(path)
@@ -198,6 +203,7 @@ func compileLibraryDir(dir string, loader LibraryLoader, libraries project.Libra
 	c.SetTrace(log)
 	c.libraryLoader = loader
 	c.libraries = libraries
+	c.SetModules(modules)
 	if loading != nil {
 		c.loadingLibs = loading
 	}
@@ -223,6 +229,11 @@ func CompileAppDirWithLoader(dir string, loader LibraryLoader, libraries project
 
 // CompileAppDirWithLoaderTrace compiles an app directory with verbose logging.
 func CompileAppDirWithLoaderTrace(dir string, loader LibraryLoader, libraries project.LibrarySet, log *trace.Logger) (*Bytecode, error) {
+	return CompileAppDirWithLoaderTraceModules(dir, loader, libraries, nil, log)
+}
+
+// CompileAppDirWithLoaderTraceModules compiles an app with native module names.
+func CompileAppDirWithLoaderTraceModules(dir string, loader LibraryLoader, libraries project.LibrarySet, modules []string, log *trace.Logger) (*Bytecode, error) {
 	path := filepath.Join(dir, project.AppFile)
 	log.Printf("  parse %s", path)
 	src, err := os.ReadFile(path)
@@ -240,6 +251,7 @@ func CompileAppDirWithLoaderTrace(dir string, loader LibraryLoader, libraries pr
 	c.SetTrace(log)
 	c.libraryLoader = loader
 	c.libraries = libraries
+	c.SetModules(modules)
 	if err := c.Compile(program); err != nil {
 		return nil, &UnitCompileError{Kind: "app", Path: path, Err: err}
 	}

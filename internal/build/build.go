@@ -11,13 +11,14 @@ import (
 
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/diag"
+	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/project"
 	"github.com/bosley/boq/internal/trace"
 	"github.com/bosley/boq/internal/vm"
 	"github.com/bosley/boq/parser"
 )
 
-const formatVersion = "boq-unit-3"
+const formatVersion = "boq-unit-4"
 
 // Result is a completed directory build.
 type Result struct {
@@ -39,6 +40,7 @@ type manifest struct {
 type cacheLoader struct {
 	building  map[string]bool
 	libraries project.LibrarySet
+	modules   []string
 	rootDir   string
 	trace     *trace.Logger
 }
@@ -65,6 +67,11 @@ func BuildDir(dir string, libraries project.LibrarySet) (*Result, error) {
 
 // BuildDirTrace builds a directory with optional verbose logging.
 func BuildDirTrace(dir string, libraries project.LibrarySet, log *trace.Logger) (*Result, error) {
+	return BuildDirTraceModules(dir, libraries, nil, log)
+}
+
+// BuildDirTraceModules builds a directory with native module names for `use`.
+func BuildDirTraceModules(dir string, libraries project.LibrarySet, modules []string, log *trace.Logger) (*Result, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -95,7 +102,10 @@ func BuildDirTrace(dir string, libraries project.LibrarySet, log *trace.Logger) 
 			log.Printf("registered internal library %s -> %s", name, dir)
 		}
 	}
-	loader := &cacheLoader{building: map[string]bool{}, libraries: libs, rootDir: abs, trace: log}
+	if err := rejectNativeLibraryNames(libs, modules); err != nil {
+		return nil, err
+	}
+	loader := &cacheLoader{building: map[string]bool{}, libraries: libs, modules: append([]string(nil), modules...), rootDir: abs, trace: log}
 	if kind == "library" {
 		return loader.buildLibrary(abs)
 	}
@@ -126,7 +136,7 @@ func (l *cacheLoader) buildLibrary(dir string) (*Result, error) {
 	}
 	l.trace.Printf("library %s cache miss (%s), compiling", name, cacheMissReason(manifestPath, artifact, hash))
 
-	bc, err := compiler.CompileLibraryDirWithLoaderTrace(dir, l, l.libraries, l.trace)
+	bc, err := compiler.CompileLibraryDirWithLoaderTraceModules(dir, l, l.libraries, l.modules, l.trace)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +166,7 @@ func (l *cacheLoader) buildApp(dir string) (*Result, error) {
 		return &Result{Kind: compiler.KindApp, Name: name, Dir: dir, Artifact: artifact, Bytecode: cached}, nil
 	}
 	l.trace.Printf("app cache miss (%s), compiling", rootCacheMissReason(manifestPath, l.rootDir, hash))
-	bc, err := compiler.CompileAppDirWithLoaderTrace(dir, l, l.libraries, l.trace)
+	bc, err := compiler.CompileAppDirWithLoaderTraceModules(dir, l, l.libraries, l.modules, l.trace)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +196,11 @@ func RunLibraryTests(dir, name string, lib *compiler.Bytecode, libraries project
 
 // RunLibraryTestsTrace runs library tests with optional verbose logging.
 func RunLibraryTestsTrace(dir, name string, lib *compiler.Bytecode, libraries project.LibrarySet, log *trace.Logger) error {
+	return RunLibraryTestsTraceModules(dir, name, lib, libraries, nil, nil, log)
+}
+
+// RunLibraryTestsTraceModules runs library tests with native modules.
+func RunLibraryTestsTraceModules(dir, name string, lib *compiler.Bytecode, libraries project.LibrarySet, moduleNames []string, modules map[string]object.Object, log *trace.Logger) error {
 	pattern := filepath.Join(dir, "tests", "*.boq")
 	log.Printf("library tests %s", pattern)
 	matches, err := filepath.Glob(pattern)
@@ -202,7 +217,7 @@ func RunLibraryTestsTrace(dir, name string, lib *compiler.Bytecode, libraries pr
 	}
 	for _, path := range matches {
 		log.Printf("  run test %s", path)
-		if err := runLibraryTest(path, dir, name, lib, libs, log); err != nil {
+		if err := runLibraryTest(path, dir, name, lib, libs, moduleNames, modules, log); err != nil {
 			return &LibraryTestError{Path: path, Err: err}
 		}
 	}
@@ -232,7 +247,7 @@ func (e *LibraryTestError) Unwrap() error {
 	return e.Err
 }
 
-func runLibraryTest(path, libDir, name string, lib *compiler.Bytecode, libraries project.LibrarySet, log *trace.Logger) error {
+func runLibraryTest(path, libDir, name string, lib *compiler.Bytecode, libraries project.LibrarySet, moduleNames []string, modules map[string]object.Object, log *trace.Logger) error {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -244,13 +259,30 @@ func runLibraryTest(path, libDir, name string, lib *compiler.Bytecode, libraries
 	c := compiler.NewWithFile(path)
 	c.SetSource(path, string(src))
 	c.SetLibraries(libraries)
+	c.SetModules(moduleNames)
 	c.SetTrace(log)
-	c.SetLibraryLoader(&testLoader{name: name, dir: libDir, lib: lib, libraries: libraries, trace: log})
+	c.SetLibraryLoader(&testLoader{name: name, dir: libDir, lib: lib, libraries: libraries, modules: moduleNames, trace: log})
 	if err := c.Compile(program); err != nil {
 		return err
 	}
-	machine := vm.New(c.Bytecode())
+	machine := vm.NewWithModules(c.Bytecode(), modules)
 	return machine.Run()
+}
+
+func rejectNativeLibraryNames(libs project.LibrarySet, modules []string) error {
+	if len(modules) == 0 {
+		return nil
+	}
+	native := map[string]bool{}
+	for _, name := range modules {
+		native[name] = true
+	}
+	for name := range libs {
+		if native[name] {
+			return fmt.Errorf("library `%s` conflicts with a native module", name)
+		}
+	}
+	return nil
 }
 
 type testLoader struct {
@@ -258,6 +290,7 @@ type testLoader struct {
 	dir       string
 	lib       *compiler.Bytecode
 	libraries project.LibrarySet
+	modules   []string
 	rest      cacheLoader
 	trace     *trace.Logger
 }
@@ -271,6 +304,7 @@ func (l *testLoader) LoadLibrary(name string) (*compiler.Bytecode, error) {
 		l.rest.building = map[string]bool{}
 	}
 	l.rest.libraries = l.libraries
+	l.rest.modules = l.modules
 	l.rest.rootDir = l.dir
 	l.rest.trace = l.trace
 	return l.rest.LoadLibrary(name)
@@ -296,6 +330,12 @@ func unitHash(dir, entry string, loader *cacheLoader) (string, map[string]string
 	}
 	h := sha256.New()
 	h.Write([]byte(formatVersion))
+	moduleNames := append([]string(nil), loader.modules...)
+	sort.Strings(moduleNames)
+	for _, name := range moduleNames {
+		h.Write([]byte(name))
+		h.Write([]byte{0})
+	}
 	keys := sortedKeys(files)
 	for _, key := range keys {
 		h.Write([]byte(key))

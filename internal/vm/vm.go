@@ -44,6 +44,7 @@ type VM struct {
 	imported      *object.Env
 	externs       []string
 	host          map[string]object.Object
+	modules       map[string]object.Object
 }
 
 // New initializers and returns a pointer to a VM. It takes bytecode and sets the bytecode's instructions
@@ -77,8 +78,19 @@ func New(bytecode *compiler.Bytecode) *VM {
 
 // NewWithExterns creates a VM that resolves declared extern names from host.
 func NewWithExterns(bytecode *compiler.Bytecode, host map[string]object.Object) *VM {
+	return NewWithHost(bytecode, host, nil)
+}
+
+// NewWithModules creates a VM that resolves native modules from the given table.
+func NewWithModules(bytecode *compiler.Bytecode, modules map[string]object.Object) *VM {
+	return NewWithHost(bytecode, nil, modules)
+}
+
+// NewWithHost creates a VM that resolves externs and native modules.
+func NewWithHost(bytecode *compiler.Bytecode, host map[string]object.Object, modules map[string]object.Object) *VM {
 	machine := New(bytecode)
 	machine.host = host
+	machine.modules = modules
 	return machine
 }
 
@@ -434,6 +446,13 @@ func (vm *VM) runFrames(minFrames int) error {
 			externIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
 			if err := vm.executeGetExtern(int(externIndex)); err != nil {
+				return err
+			}
+
+		case code.OpGetModule:
+			constIndex := code.ReadUint16(ins[ip+1:])
+			vm.currentFrame().ip += 2
+			if err := vm.executeGetModule(int(constIndex)); err != nil {
 				return err
 			}
 		}
@@ -938,6 +957,22 @@ func (vm *VM) executeGetExtern(index int) error {
 	return vm.push(val)
 }
 
+func (vm *VM) executeGetModule(constIndex int) error {
+	nameObj := vm.currentConstants()[constIndex]
+	name, ok := nameObj.(*object.String)
+	if !ok {
+		return fmt.Errorf("module name must be a string")
+	}
+	if vm.modules == nil {
+		return fmt.Errorf("unresolved module %s", name.Value)
+	}
+	val, found := vm.modules[name.Value]
+	if !found {
+		return fmt.Errorf("unresolved module %s", name.Value)
+	}
+	return vm.push(val)
+}
+
 func unwrapCell(obj object.Object) object.Object {
 	if cell, ok := obj.(*object.Cell); ok {
 		return cell.Value
@@ -1183,4 +1218,9 @@ func NewWithGlobalsState(bytecode *compiler.Bytecode, s []object.Object) *VM {
 // SetExterns attaches a host table used to resolve declared extern names.
 func (vm *VM) SetExterns(host map[string]object.Object) {
 	vm.host = host
+}
+
+// SetModules attaches native module environments used by `use`.
+func (vm *VM) SetModules(modules map[string]object.Object) {
+	vm.modules = modules
 }

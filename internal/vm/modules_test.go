@@ -3,11 +3,13 @@ package vm
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/stdlib"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/parser"
 )
@@ -159,6 +161,42 @@ func TestBundledBytecodeImport(t *testing.T) {
 	integer, ok := got.(*object.Integer)
 	if !ok || integer.Value != 9 {
 		t.Fatalf("bundled import got %v", got)
+	}
+}
+
+func TestUseFSGetModule(t *testing.T) {
+	program := parseModule(t, `use("fs"); fs.exists(".");`)
+	comp := compiler.New()
+	comp.SetModules(stdlib.Names())
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	machine := NewWithModules(comp.Bytecode(), stdlib.Modules())
+	if err := machine.Run(); err != nil {
+		t.Fatalf("vm: %s", err)
+	}
+	got, ok := machine.LastPoppedStackElement().(*object.Boolean)
+	if !ok || !got.Value {
+		t.Fatalf("got %v", machine.LastPoppedStackElement())
+	}
+}
+
+func TestUseFSUnresolvedWithoutHost(t *testing.T) {
+	program := parseModule(t, `use("fs");`)
+	comp := compiler.New()
+	comp.SetModules(stdlib.Names())
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	machine := New(comp.Bytecode())
+	err := machine.Run()
+	if err == nil {
+		t.Fatal("expected unresolved module")
+	}
+	if !strings.Contains(err.Error(), "unresolved module fs") {
+		t.Fatalf("error = %s", err)
 	}
 }
 

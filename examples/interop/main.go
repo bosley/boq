@@ -39,6 +39,22 @@ func main() {
 		os.Exit(1)
 	}
 
+	modules, err := boq.New().
+		File("examples/interop/modules.boq").
+		Stdlib().
+		Module("demo", map[string]any{
+			"greet": greet,
+		}).
+		Build()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := modules.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
 	rejected, err := boq.New().
 		Source("assign.boq", "extern greet;\ngreet = func(x) { x };\n").
 		Extern("greet", greet).

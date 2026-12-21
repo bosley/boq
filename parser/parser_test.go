@@ -1493,6 +1493,42 @@ func TestImportNotValidOnAssignment(t *testing.T) {
 	}
 }
 
+func TestUseStatementParsing(t *testing.T) {
+	input := `use("fs", "demo");`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+	}
+
+	stmt, ok := program.Statements[0].(*ast.UseStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.UseStatement. Got: %T", program.Statements[0])
+	}
+	if len(stmt.Names) != 2 {
+		t.Fatalf("expected 2 use names, got %d", len(stmt.Names))
+	}
+	if stmt.Names[0].Value != "fs" || stmt.Names[1].Value != "demo" {
+		t.Fatalf("use names wrong: %q, %q", stmt.Names[0].Value, stmt.Names[1].Value)
+	}
+}
+
+func TestUseNotValidOnAssignment(t *testing.T) {
+	l := lexer.New(`let x = use("fs");`)
+	p := New(l)
+	p.ParseProgram()
+	if len(p.Errors()) == 0 {
+		t.Fatal("expected parse error for use used as an expression")
+	}
+	if p.Errors()[0].Code != "E0213" {
+		t.Fatalf("expected E0213, got %s", p.Errors()[0].Code)
+	}
+}
+
 func TestMemberExpressionParsing(t *testing.T) {
 	input := `myObject.setName("josh");`
 
@@ -1557,6 +1593,8 @@ func TestParseErrors(t *testing.T) {
 		{";", "E0209"},
 		{"let x = ;", "E0202"},
 		{`let x = import("file.boq");`, "E0210"},
+		{`use()`, "E0213"},
+		{`let x = use("fs");`, "E0213"},
 		{`library math;`, "E0212"},
 		{`app;`, "E0212"},
 		{"if (true) { 1", "E0208"},

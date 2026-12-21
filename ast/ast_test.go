@@ -676,6 +676,23 @@ func TestImportStatement(t *testing.T) {
 	}
 }
 
+func TestUseStatement(t *testing.T) {
+	stmt := &UseStatement{
+		Token: token.Token{Type: token.Use, Literal: "use"},
+		Names: []*StringLiteral{
+			{Token: token.Token{Type: token.String, Literal: "fs"}, Value: "fs"},
+			{Token: token.Token{Type: token.String, Literal: "demo"}, Value: "demo"},
+		},
+	}
+
+	if stmt.TokenLiteral() != "use" {
+		t.Errorf("Wrong TokenLiteral for UseStatement. Expected: 'use'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "use(fs, demo);" {
+		t.Errorf("Wrong String representation for UseStatement. Got: %q", stmt.String())
+	}
+}
+
 func TestMetaStatements(t *testing.T) {
 	lib := &LibraryStatement{
 		Token: token.Token{Type: token.Library, Literal: "library"},
