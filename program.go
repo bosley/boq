@@ -90,9 +90,7 @@ func (p *Program) Run() error {
 	if p.kind == inputDir && p.unitKind == compiler.KindLibrary {
 		p.trace.Printf("run library tests for %s", p.bytecode.Name)
 		if err := build.RunLibraryTestsTrace(p.dir, p.bytecode.Name, &p.bytecode, p.libraries, p.trace); err != nil {
-			return compileError(err.Error(), []diag.Diagnostic{
-				diag.Driver(diag.E0009, err.Error()),
-			}, nil, false)
+			return libraryTestError(err)
 		}
 		p.ran = true
 		p.result = "null"
@@ -185,7 +183,46 @@ func dirCompileError(err error) error {
 	if numberedDiagnostics(diags) {
 		return compileError(err.Error(), diags, sourcesFor(diags), true)
 	}
+	if mapped := mappedBuildDiagnostic(err); mapped.Code != "" {
+		return compileError(err.Error(), []diag.Diagnostic{mapped}, nil, false)
+	}
 	return compileError(err.Error(), []diag.Diagnostic{diag.Driver(diag.E0010, err.Error())}, nil, false)
+}
+
+func mappedBuildDiagnostic(err error) diag.Diagnostic {
+	var unknown *project.UnknownLibraryError
+	if errors.As(err, &unknown) {
+		return diag.Driver(diag.E0319, err.Error())
+	}
+	var cycle *compiler.CycleError
+	if errors.As(err, &cycle) {
+		return diag.Driver(diag.E0321, err.Error())
+	}
+	var mismatch *compiler.NameMismatchError
+	if errors.As(err, &mismatch) {
+		return diag.Driver(diag.E0320, err.Error())
+	}
+	return diag.Diagnostic{}
+}
+
+func libraryTestError(err error) error {
+	notePath := ""
+	inner := err
+	var testErr *build.LibraryTestError
+	if errors.As(err, &testErr) {
+		notePath = testErr.Path
+		inner = testErr.Err
+	}
+	diags := diagnosticsFrom(inner)
+	noteMsg := err.Error()
+	if notePath != "" {
+		noteMsg = "library test failed: " + notePath
+	}
+	note := diag.Driver(diag.E0009, noteMsg)
+	if numberedDiagnostics(diags) {
+		return compileError(err.Error(), append(diags, note), sourcesFor(diags), true)
+	}
+	return compileError(err.Error(), []diag.Diagnostic{note}, nil, false)
 }
 
 func diagnosticsFrom(err error) []diag.Diagnostic {

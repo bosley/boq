@@ -169,9 +169,9 @@ import("math");
 print(add(2, 3));
 ```
 
-`import("math")` succeeds only when `math` is one of the library directories given to the build. A missing library is compile diagnostic `E0319`. A path that ends in `.boq` is a relative source import. Any other import path is a library name.
+`import("math")` succeeds only when `math` is one of the library directories given to the build. A missing library is compile diagnostic `E0319`. A library cycle is `E0321`. A path that ends in `.boq` is a relative source import. Any other import path is a library name. A library may `import` another library by name; every needed directory still has to be given with `-l` or `Library(path)`.
 
-Directory builds write artifacts under that unit's `build/`. An app build compiles each given library into the app `build/` as `<name>.boqc`, reuses that file while the library hash matches, and links it into the app artifact. A library change rebuilds the local library binary and then the app. An app-only change reuses the local library binary and rebuilds the app. `boqc <libdir>` compiles the library and runs `tests/*.boq`. Those tests may `import` the library being built. `boqc -l examples/libs/math examples/app` builds and runs the app. `boqc -v` writes those stages, including each `-l` path and `lib.boq` check, to stderr.
+Directory builds write artifacts under that unit's `build/`. An app build compiles each given library into the app `build/` as `<name>.boqc`, reuses that file while the library hash matches, and links it into the app artifact. A library change rebuilds the local library binary and then the app. An app-only change reuses the local library binary and rebuilds the app. `boqc <libdir>` compiles the library and runs `tests/*.boq`. The build registers that library for its own `lib.boq` and tests, so those tests may `import` the library being built. Directory lookup and cycle failures use `E0319` and `E0321`. `E0010` remains the fallback for other build failures. `boqc -l examples/libs/math examples/app` builds and runs the app. `boqc -v` writes those stages, including each `-l` path and `lib.boq` check, to stderr.
 
 ```go
 prog, err := boq.New().

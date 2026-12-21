@@ -1069,6 +1069,9 @@ func (c *Compiler) compileImportStatement(node *ast.ImportStatement) error {
 			pageIndex, exports, err = c.loadLibrary(pathLit)
 		}
 		if err != nil {
+			if !isSourceImport(pathLit.Value) {
+				return err
+			}
 			inner := diag.FromError(err)
 			note := diag.New(
 				diag.E0315,

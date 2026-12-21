@@ -39,6 +39,35 @@ func (e *UnknownLibraryError) Error() string {
 // LibrarySet maps a library name to the directory that was given for it.
 type LibrarySet map[string]string
 
+// Clone returns a copy of the set. A nil set clones to an empty set.
+func (s LibrarySet) Clone() LibrarySet {
+	out := LibrarySet{}
+	for name, dir := range s {
+		out[name] = dir
+	}
+	return out
+}
+
+// Register adds name → dir. The same directory may be registered twice.
+// A different directory for an existing name is an error.
+func (s LibrarySet) Register(name, dir string) error {
+	if s == nil {
+		return fmt.Errorf("library set is nil")
+	}
+	if name == "" {
+		return fmt.Errorf("library name is empty")
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if existing, ok := s[name]; ok && existing != abs {
+		return fmt.Errorf("library %s given more than once", name)
+	}
+	s[name] = abs
+	return nil
+}
+
 // IsSourceImport reports whether path is a relative .boq source import.
 func IsSourceImport(path string) bool {
 	return strings.HasSuffix(path, ".boq")

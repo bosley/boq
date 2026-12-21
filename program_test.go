@@ -184,6 +184,95 @@ func TestDirAndLibraryRun(t *testing.T) {
 	}
 }
 
+func TestFileLibraryRun(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "math")
+	if err := os.MkdirAll(libDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "lib.boq"), []byte("library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport add = func(a, b) { return a + b; };\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "use.boq")
+	if err := os.WriteFile(src, []byte("import(\"math\");\nadd(2, 3);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prog := mustBuild(t, New().File(src).Library(libDir))
+	if err := prog.Run(); err != nil {
+		t.Fatalf("run: %s", err)
+	}
+	if got := prog.Result(); got != "5" {
+		t.Fatalf("result = %q, want 5", got)
+	}
+}
+
+func TestFileLibraryUnknown(t *testing.T) {
+	src := writeTempSource(t, "import(\"math\");\n")
+	prog := mustBuild(t, New().File(src))
+	err := prog.Compile()
+	ee := mustBoqError(t, err)
+	if !hasCode(ee, "E0319") {
+		t.Fatalf("diagnostics = %+v, want E0319", ee.Diagnostics)
+	}
+	if hasCode(ee, "E0315") {
+		t.Fatalf("library import should not wrap as E0315: %+v", ee.Diagnostics)
+	}
+}
+
+func TestDirMissingMetadataKeepsE0317(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.boq"), []byte("app \"demo\";\nprint(1);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prog := mustBuild(t, New().Dir(dir))
+	err := prog.Compile()
+	ee := mustBoqError(t, err)
+	if !hasCode(ee, "E0317") {
+		t.Fatalf("diagnostics = %+v, want E0317", ee.Diagnostics)
+	}
+}
+
+func TestDirUnknownLibraryKeepsE0319(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"math\");\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prog := mustBuild(t, New().Dir(dir))
+	err := prog.Compile()
+	ee := mustBoqError(t, err)
+	if !hasCode(ee, "E0319") {
+		t.Fatalf("diagnostics = %+v, want E0319", ee.Diagnostics)
+	}
+}
+
+func TestLibraryTestFailureKeepsInnerDiagnostic(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lib.boq"), []byte("library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tests", "bad.boq"), []byte("print(missing);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prog := mustBuild(t, New().Dir(dir))
+	err := prog.Run()
+	ee := mustBoqError(t, err)
+	if !hasCode(ee, "E0009") || !hasCode(ee, "E0301") {
+		t.Fatalf("diagnostics = %+v, want E0301 and E0009", ee.Diagnostics)
+	}
+}
+
+func hasCode(ee *Error, code string) bool {
+	for _, d := range ee.Diagnostics {
+		if d.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
 func TestDirCompileKeepsDiagnostics(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nlet x = ;\n"), 0644); err != nil {

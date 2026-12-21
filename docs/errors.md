@@ -42,7 +42,7 @@ The REPL uses the same renderer. REPL lines are tagged `<repl>`.
 | `.boqc` load | No |
 | VM runtime | No |
 
-The parser collects every lex and parse diagnostic. The compiler stops at the first compile error in a file. If an imported file fails, Boq prints the imported file’s diagnostics and an `E0315` note on the `import` statement.
+The parser collects every lex and parse diagnostic. The compiler stops at the first compile error in a file. If an imported `.boq` file fails, Boq prints the imported file’s diagnostics and an `E0315` note on the `import` statement. A library import reports `E0319`, `E0320`, `E0321`, or `E0322` on the `import` itself.
 
 ## Catalog
 
@@ -59,7 +59,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0007` | Directory has no `app.boq` or `lib.boq` |
 | `E0008` | Directory has both `app.boq` and `lib.boq` |
 | `E0009` | Library test failed |
-| `E0010` | Directory build or library import failed |
+| `E0010` | Directory build failed for a reason other than library lookup, cycle, or name mismatch |
 
 ### Lex
 
@@ -104,7 +104,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0312` | Import name collision |
 | `E0313` | Circular import |
 | `E0314` | Cannot read imported file |
-| `E0315` | Imported file failed to compile |
+| `E0315` | Imported `.boq` source file failed to compile |
 | `E0316` | Directive outside an entry file, or a duplicate `library` / `app` / `version` / `author` |
 | `E0317` | Missing required library or app metadata |
 | `E0318` | Library has no exports |

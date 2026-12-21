@@ -74,7 +74,16 @@ func BuildDirTrace(dir string, libraries project.LibrarySet, log *trace.Logger) 
 		return nil, err
 	}
 	log.Printf("directory %s (%s)", abs, kind)
-	loader := &cacheLoader{building: map[string]bool{}, libraries: libraries, rootDir: abs, trace: log}
+	libs := libraries.Clone()
+	if kind == "library" {
+		if name, err := project.LibraryName(filepath.Join(abs, project.LibFile)); err == nil {
+			if err := libs.Register(name, abs); err != nil {
+				return nil, err
+			}
+			log.Printf("registered library %s -> %s", name, abs)
+		}
+	}
+	loader := &cacheLoader{building: map[string]bool{}, libraries: libs, rootDir: abs, trace: log}
 	if kind == "library" {
 		return loader.buildLibrary(abs)
 	}
@@ -82,16 +91,16 @@ func BuildDirTrace(dir string, libraries project.LibrarySet, log *trace.Logger) 
 }
 
 func (l *cacheLoader) buildLibrary(dir string) (*Result, error) {
-	if l.building[dir] {
-		return nil, &compiler.CycleError{Name: dir}
-	}
-	l.building[dir] = true
-	defer delete(l.building, dir)
-
 	name, err := project.LibraryName(filepath.Join(dir, project.LibFile))
 	if err != nil {
 		return nil, err
 	}
+	if l.building[dir] {
+		return nil, &compiler.CycleError{Name: name}
+	}
+	l.building[dir] = true
+	defer delete(l.building, dir)
+
 	l.trace.Printf("library %s in %s", name, dir)
 	hash, files, deps, err := unitHash(dir, project.LibFile, l)
 	if err != nil {
@@ -175,13 +184,40 @@ func RunLibraryTestsTrace(dir, name string, lib *compiler.Bytecode, libraries pr
 	if len(matches) == 0 {
 		log.Printf("  no library tests")
 	}
+	libs := libraries.Clone()
+	if err := libs.Register(name, dir); err != nil {
+		return err
+	}
 	for _, path := range matches {
 		log.Printf("  run test %s", path)
-		if err := runLibraryTest(path, dir, name, lib, libraries, log); err != nil {
-			return fmt.Errorf("library test failed: %s: %s", path, err)
+		if err := runLibraryTest(path, dir, name, lib, libs, log); err != nil {
+			return &LibraryTestError{Path: path, Err: err}
 		}
 	}
 	return nil
+}
+
+// LibraryTestError is a failure in one tests/*.boq file.
+type LibraryTestError struct {
+	Path string
+	Err  error
+}
+
+func (e *LibraryTestError) Error() string {
+	if e == nil {
+		return "library test failed"
+	}
+	if e.Err == nil {
+		return "library test failed: " + e.Path
+	}
+	return fmt.Sprintf("library test failed: %s: %s", e.Path, e.Err)
+}
+
+func (e *LibraryTestError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
 }
 
 func runLibraryTest(path, libDir, name string, lib *compiler.Bytecode, libraries project.LibrarySet, log *trace.Logger) error {

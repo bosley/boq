@@ -1,11 +1,13 @@
 package build
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/project"
 	"github.com/bosley/boq/internal/vm"
 )
@@ -242,6 +244,130 @@ func TestNestedImportInvalidatesHash(t *testing.T) {
 	}
 }
 
+func TestLibraryOfLibraryAppBuild(t *testing.T) {
+	root := t.TempDir()
+	coreDir := filepath.Join(root, "core")
+	wrapDir := filepath.Join(root, "wrap")
+	appDir := filepath.Join(root, "app")
+	writeNamedLib(t, coreDir, "core", "export add = func(a, b) { return a + b; };\n")
+	writeNamedLib(t, wrapDir, "wrap", "import(\"core\");\nexport plus = add;\n")
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"wrap\");\nprint(plus(2, 3));\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	libs, err := project.LoadLibrarySet([]string{coreDir, wrapDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := BuildDir(appDir, libs)
+	if err != nil {
+		t.Fatalf("app build: %s", err)
+	}
+	machine := vm.New(&app.Bytecode)
+	if err := machine.Run(); err != nil {
+		t.Fatalf("app run: %s", err)
+	}
+}
+
+func TestLibraryCycleUsesName(t *testing.T) {
+	root := t.TempDir()
+	aDir := filepath.Join(root, "a")
+	bDir := filepath.Join(root, "b")
+	appDir := filepath.Join(root, "app")
+	writeNamedLib(t, aDir, "a", "import(\"b\");\nexport n = 1;\n")
+	writeNamedLib(t, bDir, "b", "import(\"a\");\nexport m = 2;\n")
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"a\");\nprint(n);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	libs, err := project.LoadLibrarySet([]string{aDir, bDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = BuildDir(appDir, libs)
+	if err == nil {
+		t.Fatal("expected library cycle")
+	}
+	var cycle *compiler.CycleError
+	if !errors.As(err, &cycle) || cycle.Name != "a" && cycle.Name != "b" {
+		t.Fatalf("cycle error = %v", err)
+	}
+}
+
+func TestLibraryDirRegistersSelfForCycle(t *testing.T) {
+	root := t.TempDir()
+	aDir := filepath.Join(root, "a")
+	bDir := filepath.Join(root, "b")
+	writeNamedLib(t, aDir, "a", "import(\"b\");\nexport n = 1;\n")
+	writeNamedLib(t, bDir, "b", "import(\"a\");\nexport m = 2;\n")
+	libs, err := project.LoadLibrarySet([]string{bDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = BuildDir(aDir, libs)
+	if err == nil {
+		t.Fatal("expected library cycle")
+	}
+	var cycle *compiler.CycleError
+	if !errors.As(err, &cycle) {
+		t.Fatalf("expected cycle, got %v", err)
+	}
+	if cycle.Name != "a" && cycle.Name != "b" {
+		t.Fatalf("cycle name = %q", cycle.Name)
+	}
+}
+
+func TestNestedSourceImportInvalidatesHash(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "math")
+	appDir := filepath.Join(root, "app")
+	if err := os.MkdirAll(filepath.Join(libDir, "tests"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "add.boq"), []byte("export add = func(a, b) { return a + b; };\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "lib.boq"), []byte("library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nif (true) {\n  import(\"add.boq\");\n}\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"math\");\nprint(n);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	libs, err := project.LoadLibrarySet([]string{libDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildDir(appDir, libs); err != nil {
+		t.Fatalf("first build: %s", err)
+	}
+	artifact := filepath.Join(appDir, "build", "math.boqc")
+	info, err := os.Stat(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(libDir, "add.boq"), []byte("export add = func(a, b) { return a + b + 0; };\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildDir(appDir, libs); err != nil {
+		t.Fatalf("rebuild: %s", err)
+	}
+	info2, err := os.Stat(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info2.ModTime().After(info.ModTime()) {
+		t.Fatal("expected nested source import to rebuild the library artifact")
+	}
+}
+
 func TestAppBuildRequiresLibraryPath(t *testing.T) {
 	root := t.TempDir()
 	libDir := filepath.Join(root, "libs", "math")
@@ -278,6 +404,17 @@ func writeApp(t *testing.T, dir string) {
 	}
 	src := "app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"math\");\nprint(add(2, 3));\n"
 	if err := os.WriteFile(filepath.Join(dir, "app.boq"), []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeNamedLib(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	src := "library \"" + name + "\";\nversion \"0.1.0\";\nauthor \"Boq\";\n" + body
+	if err := os.WriteFile(filepath.Join(dir, "lib.boq"), []byte(src), 0644); err != nil {
 		t.Fatal(err)
 	}
 }

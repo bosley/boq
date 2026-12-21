@@ -135,7 +135,7 @@ func TestCLILibraryAndAppDirs(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("library exit %d stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "5") || !strings.Contains(stdout, "12") {
+	if stdout != "5\n12\n" {
 		t.Fatalf("library stdout = %q", stdout)
 	}
 
@@ -163,6 +163,98 @@ func TestCLILibraryAndAppDirs(t *testing.T) {
 	if !strings.Contains(stderr, "unknown library math") {
 		t.Fatalf("missing library stderr = %q", stderr)
 	}
+	if !strings.Contains(stderr, "E0319") {
+		t.Fatalf("missing library stderr = %q, want E0319", stderr)
+	}
+}
+
+func TestCLILibraryDiagnostics(t *testing.T) {
+	root := t.TempDir()
+
+	both := filepath.Join(root, "both")
+	if err := os.Mkdir(both, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(both, "lib.boq"), []byte("library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(both, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nprint(1);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := runBoqc(t, both)
+	if code == 0 || !strings.Contains(stderr, "E0008") {
+		t.Fatalf("both entries stderr = %q code=%d", stderr, code)
+	}
+
+	missing := filepath.Join(root, "missing-meta")
+	if err := os.Mkdir(missing, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(missing, "app.boq"), []byte("app \"demo\";\nprint(1);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code = runBoqc(t, missing)
+	if code == 0 || !strings.Contains(stderr, "E0317") {
+		t.Fatalf("missing metadata stderr = %q code=%d", stderr, code)
+	}
+
+	src := filepath.Join(root, "use.boq")
+	if err := os.WriteFile(src, []byte("import(\"math\");\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code = runBoqc(t, src)
+	if code == 0 || !strings.Contains(stderr, "E0319") {
+		t.Fatalf("unknown library stderr = %q code=%d", stderr, code)
+	}
+	if strings.Contains(stderr, "E0315") {
+		t.Fatalf("library import wrapped as E0315: %q", stderr)
+	}
+
+	aDir := filepath.Join(root, "a")
+	bDir := filepath.Join(root, "b")
+	appDir := filepath.Join(root, "cycle-app")
+	if err := os.MkdirAll(aDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(bDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(aDir, "lib.boq"), []byte("library \"a\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"b\");\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bDir, "lib.boq"), []byte("library \"b\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"a\");\nexport m = 2;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"a\");\nprint(n);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code = runBoqc(t, "-l", aDir, "-l", bDir, appDir)
+	if code == 0 || !strings.Contains(stderr, "E0321") {
+		t.Fatalf("cycle stderr = %q code=%d", stderr, code)
+	}
+
+	_, stderr, code = runBoqc(t, "-l", bDir, aDir)
+	if code == 0 || !strings.Contains(stderr, "E0321") {
+		t.Fatalf("library dir cycle stderr = %q code=%d", stderr, code)
+	}
+
+	badLib := filepath.Join(root, "badlib")
+	if err := os.MkdirAll(filepath.Join(badLib, "tests"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badLib, "lib.boq"), []byte("library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badLib, "tests", "bad.boq"), []byte("print(missing);\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code = runBoqc(t, badLib)
+	if code == 0 || !strings.Contains(stderr, "E0009") || !strings.Contains(stderr, "E0301") {
+		t.Fatalf("library test failure stderr = %q code=%d", stderr, code)
+	}
 }
 
 func TestCLIVerboseStages(t *testing.T) {
@@ -187,7 +279,7 @@ func TestCLIVerboseStages(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("library exit %d stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "5") || !strings.Contains(stdout, "12") {
+	if stdout != "5\n12\n" {
 		t.Fatalf("library stdout = %q", stdout)
 	}
 	for _, needle := range []string{"library", "hash", "run test"} {
