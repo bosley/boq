@@ -10,6 +10,7 @@ import (
 
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/diag"
+	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/origin"
 	"github.com/bosley/boq/internal/vm"
 	"github.com/bosley/boq/parser"
@@ -28,6 +29,7 @@ type Program struct {
 	machine  *vm.VM
 	ran      bool
 	result   string
+	externs  map[string]object.Object
 }
 
 // Compile parses and compiles source into bytecode. Bytecode inputs cannot be
@@ -73,7 +75,7 @@ func (p *Program) Run() error {
 		return err
 	}
 
-	machine := vm.New(&p.bytecode)
+	machine := vm.NewWithExterns(&p.bytecode, p.externs)
 	p.machine = machine
 	p.ran = false
 	p.result = ""

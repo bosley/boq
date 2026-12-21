@@ -8,6 +8,7 @@ Related pages: [compiler and bytecode](compiler+bytecode.md), [virtual machine](
 
 - [Role in the pipeline](#role-in-the-pipeline)
 - [Builder](#builder)
+- [Host symbols](#host-symbols)
 - [Compile, save, load, and run](#compile-save-load-and-run)
 - [Results](#results)
 - [Errors](#errors)
@@ -64,7 +65,80 @@ if err := prog.Run(); err != nil {
 | `File(path)` | Source file, or bytecode when `path` ends in `.boqc` |
 | `Source(name, text)` | In-memory source tagged with `name` for diagnostics. An empty name becomes `<input>` |
 | `BytecodeFile(path)` | Compiled `.boqc` file |
+| `Extern(name, value)` | Inject a host function or value. The script must declare `name` with `extern` |
 | `Build()` | Validate the builder and return a `*Program` |
+
+## Host symbols
+
+A Go program injects functions and values that Boq can name. Boq source declares those names with `extern`. Host functions use ordinary Go signatures. Boq converts arguments to the parameter types and converts the result back to a Boq value. One signature is used per extern. A wrong kind or arity becomes a conversion error and the host function is not entered.
+
+Public values implement [`Value`](../value.go). Hosts inspect a value with `GetType()`, which returns a hard [`Type`](../value.go) enum such as `TypeString` or `TypeInteger`. There is no string type tag.
+
+```go
+func greet(name string) string {
+    return "hello, " + name
+}
+
+func add(a, b int64) int64 {
+    return a + b
+}
+
+prog, err := boq.New().
+    File("examples/interop/script.boq").
+    Extern("greet", greet).
+    Extern("add", add).
+    Extern("appName", "interop").
+    Extern("retries", 3).
+    Build()
+```
+
+```boq
+extern greet;
+extern add;
+extern appName;
+extern retries;
+
+print(greet("josh"));
+print(add(2, 3));
+print(appName);
+print(retries);
+```
+
+### Supported Go types
+
+Boq converts each host argument to the Go parameter type, then converts the Go result back to a Boq value. Conversion is by kind. A string parameter does not accept an integer.
+
+| Boq value | Go parameter or result types |
+|-----------|------------------------------|
+| integer | `int`, `int8`, `int16`, `int32`, `int64`, `uint`, `uint8`, `uint16`, `uint32`, `uint64`, `uintptr` |
+| float | `float32`, `float64`. An integer argument is also accepted for a float parameter |
+| boolean | `bool` |
+| string | `string` |
+| array | slices and Go arrays, such as `[]int64`, `[]string`, `[]Value` |
+| hash | maps whose keys convert to hash keys, such as `map[string]int64` |
+| `env` | `*Env`, `Env` |
+| callable | `*Callable` |
+| any public value | `Value`, `any`, `*Integer`, `*Float`, `*Boolean`, `*String`, `*Null`, `*Array`, `*Hash`, `*HostError` |
+| `null` | `nil` for pointers, slices, maps, interfaces, and functions |
+
+Injected non-function values use the same conversion. `Extern("retries", 3)` becomes a Boq integer. `Extern("names", []string{"a", "b"})` becomes a Boq array.
+
+Host functions may return:
+
+| Return | Boq result |
+|--------|------------|
+| no values | `null` |
+| one supported value | that value |
+| `error` | `null` when nil, otherwise a host error value |
+| `(T, error)` | `T` when the error is nil, otherwise a host error value |
+
+Integer parameters reject overflow, such as `1000` for `int8` or `-1` for `uint8`. Variadic functions such as `func(xs ...int64) int64` accept the matching trailing arguments.
+
+Unsupported parameter types, including channels and arbitrary structs, fail conversion. The host function is not entered.
+
+Compile allows unresolved `extern` names, including `boqc -c`. `Run` fails with `unresolved extern <name>` when a declared name is looked up and the host did not provide it. Using a name without `extern` is compile diagnostic `E0301`. Assigning to an extern is `E0302`. Imported files declare their own `extern`s; host names do not leak through `import`.
+
+See [`examples/interop`](../examples/interop).
 
 In-memory source:
 
@@ -145,14 +219,18 @@ The benchmark times only `Run`, matching a VM measurement after compile.
 | File | What it covers |
 |------|----------------|
 | [`program_test.go`](../program_test.go) | Source and file run, compile/save/load, parse and compile diagnostics, runtime errors, missing files, builder input checks |
+| [`extern_test.go`](../extern_test.go) | Host `Extern` injection, typed conversion across integers, floats, slices, maps, and env, unresolved names, const assignment, and eval/VM agreement |
+| [`value_test.go`](../value_test.go) | Public `GetType()` enum values |
 | [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI run, compile and load, default `.boqc` path, caret display, runtime errors |
 
 ## Source map
 
 | Path | Role |
 |------|------|
-| [`builder.go`](../builder.go) | `Builder`, input setters, `Build` |
+| [`builder.go`](../builder.go) | `Builder`, input setters, `Extern`, `Build` |
 | [`program.go`](../program.go) | `Compile`, `Save`, `Run`, `Result` |
+| [`value.go`](../value.go) | Public `Value` types and hard `Type` enum |
+| [`convert.go`](../convert.go) | Convert between host Go values, public `Value`s, and internal objects |
 | [`error.go`](../error.go) | Public `Error`, `Diagnostic`, `Render`, `ColorEnabled` |
 | [`internal/origin/`](../internal/origin/origin.go) | File parse and compile used by `File` |
 | [`internal/compiler/bytecode.go`](../internal/compiler/bytecode.go) | `.boqc` save and load |
@@ -160,18 +238,7 @@ The benchmark times only `Run`, matching a VM measurement after compile.
 
 ## Planned
 
-Later work extends the builder. Callers keep using `File`, `Source`, `BytecodeFile`, `Compile`, `Save`, and `Run`.
-
-### Host symbols
-
-A Go program will inject functions and values that Boq can name. Boq source will declare those names with `extern`. At run time the VM will look up the injected symbol and call into the host.
-
-```go
-prog, err := boq.New().
-    File("script.boq").
-    // Extern("httpGet", httpGet)
-    Build()
-```
+Later work extends the builder. Callers keep using `File`, `Source`, `BytecodeFile`, `Extern`, `Compile`, `Save`, and `Run`.
 
 ### Linked bytecode
 
@@ -187,4 +254,4 @@ prog, err := boq.New().
 ### Host surface still to grow
 
 - `print` currently writes to process stdout. A host may later supply its own output writer.
-- `Result` currently returns the inspected last VM value as a string. A host may later receive a public value type.
+- `Result` currently returns the inspected last VM value as a string. Host functions already receive public `Value` arguments.

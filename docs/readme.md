@@ -17,7 +17,7 @@ This tree started from the MIT-licensed [monkey implementation by Bradford Hamil
 
 ## What Boq is
 
-Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`.
+Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`. Host programs inject names that scripts declare with `extern`.
 
 The default engine is the bytecode VM. The CLI compiles `.boq` source, can write `.boqc` bytecode files, and can load those files back into the VM. The REPL compiles each line and runs it on the VM, keeping globals and the compiler symbol table across lines.
 
@@ -111,8 +111,8 @@ flowchart TB
 |---------------|------|
 | [`token.Token`](../token/token.go) | Lexeme type, literal, and line |
 | [`ast.RootNode`](../ast/ast.go) | Program: a list of statements |
-| [`compiler.SymbolTable`](../internal/compiler/symbol_table.go) | Global, local, builtin, free, and block names |
-| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, `NumLocals`, and imported pages |
+| [`compiler.SymbolTable`](../internal/compiler/symbol_table.go) | Global, local, builtin, extern, free, and block names |
+| [`compiler.Bytecode`](../internal/compiler/bytecode.go) | Instructions, constants, `NumLocals`, imported pages, and extern names |
 | [`code.Instructions`](../internal/code/code.go) | Byte opcodes and operands |
 | [`object.CompiledFunction`](../internal/object/compiled_function.go) | Function body as bytecode |
 | [`object.Closure`](../internal/object/closure.go) | Compiled function plus captured free values |
@@ -145,7 +145,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 |------|----------------|
 | [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI: REPL, compile, run `.boq`, load `.boqc` |
 | [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | Fibonacci timing for `-engine vm` or `-engine eval` |
-| [`program.go`](../program.go), [`builder.go`](../builder.go), [`error.go`](../error.go) | Public `boq` package: compile, save, load, and run |
+| [`program.go`](../program.go), [`builder.go`](../builder.go), [`value.go`](../value.go), [`error.go`](../error.go) | Public `boq` package: compile, save, load, run, and host values |
 | [`internal/repl/repl.go`](../internal/repl/repl.go) | Line-by-line compile and VM run |
 | [`internal/origin/`](../internal/origin/origin.go) | `Originator`: file and line sources, parse, compile, errors |
 | [`lexer/lexer.go`](../lexer/lexer.go) | Source to tokens |
@@ -158,7 +158,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
 | [`internal/diag/`](../internal/diag/diag.go) | Numbered diagnostics and rustc-style rendering |
-| [`examples/`](../examples/program.boq) | Sample `.boq` programs |
+| [`examples/`](../examples/program.boq) | Sample `.boq` programs and the [`examples/interop`](../examples/interop) library demo |
 | [`internal/langtest/`](../internal/langtest/corpus_test.go) | Shared language corpus, example golden runs, bytecode round trip |
 | [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
 | [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test`, `cover` |

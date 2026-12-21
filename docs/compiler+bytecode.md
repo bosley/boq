@@ -118,7 +118,7 @@ classDiagram
 | [`CompilationScope`](../internal/compiler/compiler.go) | Instruction buffer plus last/previous emitted opcodes, used to rewrite `OpPop` after expression statements inside `if` and function bodies |
 | [`SymbolTable`](../internal/compiler/symbol_table.go) | Maps names to scope + index; nested tables implement functions, blocks, and free variables |
 | [`loopContext`](../internal/compiler/compiler.go) | Collects forward `break` / `continue` jump sites for the innermost loop |
-| [`Bytecode`](../internal/compiler/bytecode.go) | Main instruction stream, constant pool, and main-frame local count |
+| [`Bytecode`](../internal/compiler/bytecode.go) | Main instruction stream, constant pool, main-frame local count, imported pages, and declared extern names |
 | [`object.CompiledFunction`](../internal/object/compiled_function.go) | Function body stored as a constant; `OpClosure` turns it into a runtime closure |
 
 `compiler.New()` seeds the global symbol table with every name in [`object.Builtins`](../internal/object/builtin.go):
@@ -236,6 +236,7 @@ len([]);
 | [`BreakStatement`](../ast/break_statement.go) / [`ContinueStatement`](../ast/continue_statement.go) | Forward `OpJump` recorded on the current `loopContext` |
 | [`ExportStatement`](../ast/export_statement.go) | Bind like `let` / `const` and record the name as a module export |
 | [`ImportStatement`](../ast/import_statement.go) | Compile each file to a page, `OpImport`, then lift exports into current slots |
+| [`ExternStatement`](../ast/extern_statement.go) | Declare a const extern symbol and record the name on `Bytecode.Externs` |
 | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Compile object, name, and value, then `OpSetMember` |
 
 Top-level `let x = 1; x = 2; x;` compiles to:
@@ -262,6 +263,7 @@ A [`Symbol`](../internal/compiler/symbol_table.go) is `{Name, Scope, Index, Cons
 | `GLOBAL` | Top-level `let` / `const` | `OpGetGlobal` | `OpSetGlobal` | `OpGetGlobalCell` |
 | `LOCAL` | Function parameter, function `let`/`const`, or block `let`/`const` | `OpGetLocal` | `OpSetLocal` | `OpGetLocalCell` |
 | `BUILTIN` | Predeclared builtin | `OpGetBuiltin` | compile error | `loadSymbol` fallback |
+| `EXTERN` | Host-injected name declared with `extern` | `OpGetExtern` | compile error `E0302` | `loadSymbol` fallback |
 | `FREE` | Name from an enclosing function | `OpGetFree` | `OpSetFree` | `OpGetFreeCell` |
 | `FUNCTION` | The current named function | `OpCurrentClosure` | compile error | `loadSymbol` fallback |
 
@@ -563,6 +565,7 @@ Opcode numbers are `iota` values from [`internal/code/code.go`](../internal/code
 | 44 | `0x2c` | `OpSetMember` | — | yes | Pop value, name, and env; write member |
 | 45 | `0x2d` | `OpImport` | `uint16` page index | yes | Run an imported page and keep its exports |
 | 46 | `0x2e` | `OpGetExport` | `uint16` name constant | yes | Push a value from the last import |
+| 47 | `0x2f` | `OpGetExtern` | `uint16` extern index | yes | Push a host value for a declared extern |
 
 `&&` and `||` currently compile to the coerce-jump sequences above. The VM still executes `OpAnd` and `OpOr` if those bytes appear in a chunk.
 
@@ -579,6 +582,7 @@ Operand meanings at a glance:
 | `OpImport` | page index | Slot in `Bytecode.Pages` |
 | `OpGetExport` | name constant | Export name from the last `OpImport` |
 | `OpGetBuiltin` | index | Slot in `object.Builtins` |
+| `OpGetExtern` | index | Slot in `Bytecode.Externs` |
 | `OpArray` | count | Elements already on the stack |
 | `OpHash` | count | Stack slots, two per pair |
 | `OpCall` | argc | Arguments already on the stack above the callee |

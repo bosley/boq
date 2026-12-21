@@ -1,0 +1,13 @@
+extern greet;
+extern add;
+extern appName;
+extern retries;
+extern names;
+extern lookup;
+
+print(greet("josh"));
+print(add(2, 3));
+print(appName);
+print(retries);
+print(names);
+print(lookup({"n": 7}, "n"));

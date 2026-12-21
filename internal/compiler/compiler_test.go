@@ -1587,6 +1587,34 @@ func TestBlockScopeLocals(t *testing.T) {
 	}
 }
 
+func TestExternCompile(t *testing.T) {
+	program := parse("extern greet;\ngreet;\n")
+	compiler := New()
+	if err := compiler.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+	bytecode := compiler.Bytecode()
+	if len(bytecode.Externs) != 1 || bytecode.Externs[0] != "greet" {
+		t.Fatalf("externs = %#v, want [greet]", bytecode.Externs)
+	}
+	if err := testInstructions([]code.Instructions{
+		code.Make(code.OpGetExtern, 0),
+		code.Make(code.OpPop),
+	}, bytecode.Instructions); err != nil {
+		t.Fatalf("instructions: %s", err)
+	}
+
+	assign := parse("extern greet;\ngreet = 1;\n")
+	err := New().Compile(assign)
+	if err == nil {
+		t.Fatal("expected assign to extern to fail")
+	}
+	diags := diag.FromError(err)
+	if len(diags) == 0 || diags[0].Code != diag.E0302 {
+		t.Fatalf("diagnostics = %#v, want E0302", diags)
+	}
+}
+
 func runCompilerTests(t *testing.T, tests []compilerTestCase) {
 	t.Helper()
 

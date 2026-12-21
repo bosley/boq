@@ -58,6 +58,7 @@ const (
 	Env      = "ENV"
 	Export   = "EXPORT"
 	Import   = "IMPORT"
+	Extern   = "EXTERN"
 )
 
 // Type is a type alias for a string
@@ -87,6 +88,7 @@ var keywords = map[string]Type{
 	"env":      Env,
 	"export":   Export,
 	"import":   Import,
+	"extern":   Extern,
 }
 
 // LookupIdentifier checks our keywords map for the scanned keyword. If it finds one, then

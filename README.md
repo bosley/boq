@@ -64,7 +64,19 @@ if err := prog.Run(); err != nil {
 }
 ```
 
-Details live in [docs/boq.md](docs/boq.md).
+A host can inject functions and values. The script declares those names with `extern`. Host functions use ordinary Go signatures; Boq converts arguments and returns. Supported parameter and result kinds include integers, floats, booleans, strings, slices, maps, `*Env`, and `Value`. The full table is in [docs/boq.md](docs/boq.md#supported-go-types).
+
+```go
+prog, err := boq.New().
+    File("examples/interop/script.boq").
+    Extern("greet", greet).
+    Extern("add", add).
+    Extern("appName", "interop").
+    Extern("retries", 3).
+    Build()
+```
+
+Details live in [docs/boq.md](docs/boq.md) and [examples/interop](examples/interop).
 
 ## Language
 
@@ -87,6 +99,7 @@ print(greeting);
 - `name = value` assigns to an existing `let` binding
 - `let` and `const` inside `if` and `for` blocks stay in those blocks
 - `export` publishes a name from a file or `env` body; `export const` publishes a constant
+- `extern` declares a host-injected name; the binding is constant
 
 ### Values
 
@@ -200,6 +213,7 @@ Restart the editor after installing.
 - [examples/env.boq](examples/env.boq) builds an inline `env` and uses exported members
 - [examples/some_file.boq](examples/some_file.boq) exports a namespace for importers
 - [examples/some_other_file.boq](examples/some_other_file.boq) imports that file and calls a lifted export
+- [examples/interop](examples/interop) embeds Boq and injects host functions and values
 - [examples/errors/](examples/errors/) holds small programs that fail with numbered lex, parse, and compile diagnostics
 
 ## License

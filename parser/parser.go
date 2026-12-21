@@ -181,6 +181,8 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseExportStatement()
 	case token.Import:
 		return p.parseImportStatement()
+	case token.Extern:
+		return p.parseExternStatement()
 	case token.Identifier:
 		if p.peekTokenTypeIs(token.Equal) {
 			return p.parseAssignStatement()
@@ -635,6 +637,25 @@ func (p *Parser) parseImportStatement() *ast.ImportStatement {
 
 	if !p.expectPeekType(token.RightParen) {
 		return nil
+	}
+
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+
+	return stmt
+}
+
+func (p *Parser) parseExternStatement() *ast.ExternStatement {
+	stmt := &ast.ExternStatement{Token: p.currentToken}
+
+	if !p.expectPeekType(token.Identifier) {
+		return nil
+	}
+
+	stmt.Name = &ast.Identifier{
+		Token: p.currentToken,
+		Value: p.currentToken.Literal,
 	}
 
 	if p.peekTokenTypeIs(token.Semicolon) {

@@ -33,6 +33,11 @@ func CapturePrint(t *testing.T, fn func()) string {
 
 func RunVM(t *testing.T, source, dir string) Result {
 	t.Helper()
+	return RunVMHost(t, source, dir, nil)
+}
+
+func RunVMHost(t *testing.T, source, dir string, host map[string]object.Object) Result {
+	t.Helper()
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
@@ -44,7 +49,7 @@ func RunVM(t *testing.T, source, dir string) Result {
 		return Result{Err: err.Error()}
 	}
 
-	machine := vm.New(comp.Bytecode())
+	machine := vm.NewWithExterns(comp.Bytecode(), host)
 	var runErr error
 	stdout := CapturePrint(t, func() {
 		runErr = machine.Run()
@@ -58,6 +63,11 @@ func RunVM(t *testing.T, source, dir string) Result {
 
 func RunEval(t *testing.T, source, dir string) Result {
 	t.Helper()
+	return RunEvalHost(t, source, dir, nil)
+}
+
+func RunEvalHost(t *testing.T, source, dir string, host map[string]object.Object) Result {
+	t.Helper()
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
@@ -66,7 +76,7 @@ func RunEval(t *testing.T, source, dir string) Result {
 
 	var evaluated object.Object
 	stdout := CapturePrint(t, func() {
-		evaluated = evaluator.EvalWithDir(program, object.NewEnvironment(), dir)
+		evaluated = evaluator.EvalWithHost(program, object.NewEnvironment(), dir, host)
 	})
 	if evaluated != nil && evaluated.Type() == object.ErrorObj {
 		return Result{Stdout: stdout, Err: evaluated.(*object.Error).Message}

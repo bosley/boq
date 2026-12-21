@@ -31,6 +31,7 @@ type Bytecode struct {
 	Constants    []object.Object
 	NumLocals    int
 	Pages        []Page
+	Externs      []string
 }
 
 // Save writes the bytecode (Instructions and Constants) to a file
@@ -58,6 +59,10 @@ func (b *Bytecode) Save(filename string) error {
 
 	if err := encoder.Encode(b.Pages); err != nil {
 		return fmt.Errorf("failed to encode pages: %w", err)
+	}
+
+	if err := encoder.Encode(b.Externs); err != nil {
+		return fmt.Errorf("failed to encode externs: %w", err)
 	}
 
 	return nil
@@ -104,6 +109,15 @@ func (b *Bytecode) Load(filename string) error {
 		pages = nil
 	}
 	b.Pages = pages
+
+	var externs []string
+	if err := decoder.Decode(&externs); err != nil {
+		if err != io.EOF {
+			return fmt.Errorf("failed to decode externs: %w", err)
+		}
+		externs = nil
+	}
+	b.Externs = externs
 
 	return nil
 }

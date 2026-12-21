@@ -19,6 +19,7 @@ type Context struct {
 	InEnv         bool
 	Exports       map[string]bool
 	ExportConsts  map[string]bool
+	Host          map[string]object.Object
 }
 
 // NewContext creates an evaluator context that resolves imports relative to dir.
@@ -43,6 +44,7 @@ func (c *Context) cloneForScope(exportAllowed bool, inEnv bool) *Context {
 		InEnv:         inEnv,
 		Exports:       c.Exports,
 		ExportConsts:  c.ExportConsts,
+		Host:          c.Host,
 	}
 }
 
@@ -65,6 +67,13 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 // EvalWithDir evaluates node with import paths resolved relative to dir.
 func EvalWithDir(node ast.Node, env *object.Environment, dir string) object.Object {
 	return EvalWithContext(node, env, NewContext(dir))
+}
+
+// EvalWithHost evaluates node with import paths and a host extern table.
+func EvalWithHost(node ast.Node, env *object.Environment, dir string, host map[string]object.Object) object.Object {
+	ctx := NewContext(dir)
+	ctx.Host = host
+	return EvalWithContext(node, env, ctx)
 }
 
 // EvalWithContext evaluates node using the provided import and export context.
@@ -171,13 +180,13 @@ func evalNode(node ast.Node, env *object.Environment, ctx *Context) object.Objec
 		return evalInfixExpr(node.Operator, left, right, node.Token.Line)
 
 	case *ast.PostfixExpression:
-		return evalPostfixExpr(env, node.Operator, node)
+		return evalPostfixExpr(env, node.Operator, node, ctx)
 
 	case *ast.IfExpression:
 		return evalIfExpr(node, env, ctx)
 
 	case *ast.Identifier:
-		return evalIdentifier(node, env)
+		return evalIdentifier(node, env, ctx)
 
 	case *ast.FunctionLiteral:
 		params := node.Parameters
@@ -229,6 +238,9 @@ func evalNode(node ast.Node, env *object.Environment, ctx *Context) object.Objec
 
 	case *ast.ImportStatement:
 		return evalImportStatement(node, env, ctx)
+
+	case *ast.ExternStatement:
+		return evalExternStatement(node, env)
 
 	case *ast.MemberExpression:
 		return evalMemberExpression(node, env, ctx)
@@ -347,7 +359,7 @@ func evalMinusPrefixOperatorExpr(right object.Object, line int) object.Object {
 	}
 }
 
-func evalPostfixExpr(env *object.Environment, operator string, node *ast.PostfixExpression) object.Object {
+func evalPostfixExpr(env *object.Environment, operator string, node *ast.PostfixExpression, ctx *Context) object.Object {
 	if operator != "++" && operator != "--" {
 		return newError("Line %d: Unknown operator: %s", node.Token.Line, operator)
 	}
@@ -355,6 +367,13 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 	val, ok := env.Get(node.Token.Literal)
 	if !ok {
 		return newError("Line %d: Token literal %s is unknown", node.Token.Line, node.Token.Literal)
+	}
+	val = resolveExtern(val, ctx)
+	if isError(val) {
+		return val
+	}
+	if env.IsConst(node.Token.Literal) {
+		return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
 	}
 
 	delta := int64(1)
@@ -601,9 +620,9 @@ func evalStringInfixExpr(operator string, left, right object.Object, line int) o
 
 }
 
-func evalIdentifier(node *ast.Identifier, env *object.Environment) object.Object {
+func evalIdentifier(node *ast.Identifier, env *object.Environment, ctx *Context) object.Object {
 	if val, ok := env.Get(node.Value); ok {
-		return val
+		return resolveExtern(val, ctx)
 	}
 
 	if builtinFn, ok := builtinFunctions[node.Value]; ok {
@@ -611,6 +630,32 @@ func evalIdentifier(node *ast.Identifier, env *object.Environment) object.Object
 	}
 
 	return newError("Line %d: Identifier not found: %s", node.Token.Line, node.Value)
+}
+
+func resolveExtern(val object.Object, ctx *Context) object.Object {
+	ext, ok := val.(*object.Extern)
+	if !ok {
+		return val
+	}
+	if ctx == nil || ctx.Host == nil {
+		return newError("unresolved extern %s", ext.Name)
+	}
+	hostVal, found := ctx.Host[ext.Name]
+	if !found {
+		return newError("unresolved extern %s", ext.Name)
+	}
+	return hostVal
+}
+
+func evalExternStatement(node *ast.ExternStatement, env *object.Environment) object.Object {
+	if env.Has(node.Name.Value) {
+		return newError("Line %d: name %s already defined in this scope", node.Token.Line, node.Name.Value)
+	}
+	if _, ok := builtinFunctions[node.Name.Value]; ok {
+		return newError("Line %d: name %s already defined in this scope", node.Token.Line, node.Name.Value)
+	}
+	env.SetConst(node.Name.Value, &object.Extern{Name: node.Name.Value})
+	return nil
 }
 
 func evalIndexExpr(left, index object.Object, line int) object.Object {
@@ -718,6 +763,11 @@ func applyFunction(function object.Object, args []object.Object, line int, ctx *
 			return result
 		}
 		return Null
+	case *object.HostFunction:
+		if result := fn.Fn(args...); result != nil {
+			return result
+		}
+		return Null
 	default:
 		return newError("Line %d: Not a function: %s", line, function.Type())
 	}
@@ -747,6 +797,7 @@ func evalEnvLiteral(node *ast.EnvLiteral, env *object.Environment, ctx *Context)
 		InEnv:         true,
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
+		Host:          ctx.Host,
 	}
 
 	result := evalNode(node.Body, inner, envCtx)
@@ -838,6 +889,7 @@ func loadImportedModule(path string, ctx *Context) (*object.Env, *object.Error) 
 		ExportAllowed: true,
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
+		Host:          ctx.Host,
 	}
 
 	result := evalNode(program, modEnv, modCtx)

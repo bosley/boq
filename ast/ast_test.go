@@ -642,6 +642,23 @@ func TestExportStatement(t *testing.T) {
 	}
 }
 
+func TestExternStatement(t *testing.T) {
+	stmt := &ExternStatement{
+		Token: token.Token{Type: token.Extern, Literal: "extern"},
+		Name: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "greet"},
+			Value: "greet",
+		},
+	}
+
+	if stmt.TokenLiteral() != "extern" {
+		t.Errorf("Wrong TokenLiteral for ExternStatement. Expected: 'extern'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "extern greet;" {
+		t.Errorf("Wrong String representation for ExternStatement. Got: %q", stmt.String())
+	}
+}
+
 func TestImportStatement(t *testing.T) {
 	stmt := &ImportStatement{
 		Token: token.Token{Type: token.Import, Literal: "import"},

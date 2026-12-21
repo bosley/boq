@@ -203,6 +203,7 @@ flowchart TD
   get -->|missing| bi["builtinFunctions map"]
   bi -->|found| builtin["object.Builtin"]
   bi -->|missing| err["Error: Identifier not found"]
+  val -->|extern marker| host["host table lookup"]
 ```
 
 A `let print = 1` binding wins over the builtin, because the environment is searched first.
@@ -256,6 +257,7 @@ The VM implements the same closure idea with [`Cell`](../internal/object/cell.go
 | [`ContinueStatement`](../ast/continue_statement.go) | `Continue` singleton |
 | [`ExportStatement`](../ast/export_statement.go) | Bind the name and record it as exported |
 | [`ImportStatement`](../ast/import_statement.go) | Run each file in an isolated environment and lift exports |
+| [`ExternStatement`](../ast/extern_statement.go) | Bind the name as const to an extern marker resolved from the host table |
 | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Write a published `env` member |
 
 ### `let`, `const`, and assignment
@@ -398,6 +400,7 @@ sequenceDiagram
 |--------|----------------|
 | `Function` | Arity must match. New env encloses `fn.Env`. Parameters bind left to right. |
 | `Builtin` | Go function runs. A Go `nil` result becomes `Null`. |
+| `HostFunction` | Host Go function runs after Boq converts arguments to the declared signature. |
 | anything else | `Not a function: TYPE` |
 
 [`FunctionLiteral.Name`](../ast/function_literal.go) is filled by the parser for `let name = func...` and `const name = func...`. The compiler reads that field for recursive calls; see [compiler+bytecode.md](compiler+bytecode.md). Function calls in the evaluator resolve the callee by evaluating the function expression.
@@ -646,6 +649,10 @@ Builtin failures use a separate `newError` in [`builtin.go`](../internal/object/
 | `Break` | `break` | innermost `for` |
 | `Continue` | `continue` | innermost `for`, which then runs post |
 | `Error` | failed eval | every caller that checks `isError` |
+
+## Host externs
+
+`extern name;` binds `name` as a constant extern marker. Identifier lookup resolves that marker through [`Context.Host`](../internal/evaluator/evaluator.go). A missing host symbol is `unresolved extern <name>`. Imported modules receive the same host table and must declare their own `extern`s. [`EvalWithHost`](../internal/evaluator/evaluator.go) is the entry that supplies the table.
 
 ## Builtins
 

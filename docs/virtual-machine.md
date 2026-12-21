@@ -251,6 +251,7 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpSetMember` | | pop value, name, env, push value | error on private or const members |
 | `OpImport` | `uint16` page | | run the page with a fresh globals slice |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
+| `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |
 
 `<` and `<=` are compiled as swapped operands plus `OpGreater` / `OpGreaterEqual`. `&&` and `||` are compiled as coerce-jumps. The VM implements `OpAnd` and `OpOr` when those bytes appear.
 
@@ -511,6 +512,8 @@ let makeCounter = func() {
 The inner assignment is `OpSetFree`. The outer `n` and the inner free slot share one cell.
 
 Builtin calls run in the current frame. `callBuiltin` slices the arguments, invokes the Go function, pops the arguments and the builtin, and pushes the result. A Go `nil` result becomes `Null`. `print` returns `nil`, so `print(...)` evaluates to `null`.
+
+Host functions loaded with `OpGetExtern` are called the same way. The public `boq` package converts arguments to the Go signature before the host function runs. A missing host symbol fails `Run` with `unresolved extern <name>`.
 
 ## Builtins
 

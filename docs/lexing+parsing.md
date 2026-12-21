@@ -321,6 +321,7 @@ Types and spellings come from [`token/token.go`](../token/token.go). `Token.Type
 | `env` | `Env` | `ENV` |
 | `export` | `Export` | `EXPORT` |
 | `import` | `Import` | `IMPORT` |
+| `extern` | `Extern` | `EXTERN` |
 
 ## Parser
 
@@ -398,6 +399,7 @@ sequenceDiagram
 | `FOR` | next must be `(` | `parseForStatement` | `ForStatement` |
 | `EXPORT` | next is identifier or `const` | `parseExportStatement` | `ExportStatement` |
 | `IMPORT` | next must be `(` | `parseImportStatement` | `ImportStatement` |
+| `EXTERN` | next must be identifier | `parseExternStatement` | `ExternStatement` |
 | `IDENTIFIER` | peek is `=` | `parseAssignStatement` | `AssignStatement` |
 | `IDENTIFIER` | peek is anything else | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
 | any other token | none | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
@@ -564,6 +566,7 @@ flowchart TD
 | `ContinueStatement` | [`ast/continue_statement.go`](../ast/continue_statement.go) | `Token` |
 | `ExportStatement` | [`ast/export_statement.go`](../ast/export_statement.go) | `Token`, `Name`, `Value`, `Constant` |
 | `ImportStatement` | [`ast/import_statement.go`](../ast/import_statement.go) | `Token`, `Paths []*StringLiteral` |
+| `ExternStatement` | [`ast/extern_statement.go`](../ast/extern_statement.go) | `Token`, `Name *Identifier` |
 | `MemberAssignStatement` | [`ast/member_assign_statement.go`](../ast/member_assign_statement.go) | `Token`, `Object`, `Member`, `Value` |
 
 ### Expression nodes

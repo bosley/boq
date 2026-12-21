@@ -74,6 +74,8 @@ type Compiler struct {
 	exportAllowed bool
 	moduleExports []moduleExport
 	inEnv         bool
+	externs       []string
+	externIndex   map[string]int
 }
 
 func newSymbolTableWithBuiltins() *SymbolTable {
@@ -112,6 +114,7 @@ func NewWithDir(dir string) *Compiler {
 		sourcePath:    "<input>",
 		sources:       make(map[string]string),
 		exportAllowed: true,
+		externIndex:   make(map[string]int),
 	}
 }
 
@@ -153,6 +156,7 @@ func (c *Compiler) Bytecode() *Bytecode {
 		Constants:    c.constants,
 		NumLocals:    c.symbolTable.frameLocalCount(),
 		Pages:        c.pages,
+		Externs:      append([]string(nil), c.externs...),
 	}
 }
 
@@ -192,6 +196,8 @@ func (c *Compiler) loadSymbol(s Symbol) {
 		c.emit(code.OpGetLocal, s.Index)
 	case BuiltinScope:
 		c.emit(code.OpGetBuiltin, s.Index)
+	case ExternScope:
+		c.emit(code.OpGetExtern, s.Index)
 	case FreeScope:
 		c.emit(code.OpGetFree, s.Index)
 	case FunctionScope:
@@ -477,6 +483,8 @@ func (c *Compiler) Compile(node ast.Node) error {
 			return c.diag(node.Name.Token, diag.E0303, fmt.Sprintf("cannot assign to builtin `%s`", node.Name.Value), "builtin names are read-only")
 		case FunctionScope:
 			return c.diag(node.Name.Token, diag.E0304, fmt.Sprintf("cannot assign to function name `%s`", node.Name.Value), "function name is read-only")
+		case ExternScope:
+			return c.diag(node.Name.Token, diag.E0302, fmt.Sprintf("cannot assign to const `%s`", node.Name.Value), fmt.Sprintf("`%s` is constant", node.Name.Value))
 		}
 
 		err := c.Compile(node.Value)
@@ -666,6 +674,9 @@ func (c *Compiler) Compile(node ast.Node) error {
 	case *ast.ImportStatement:
 		return c.compileImportStatement(node)
 
+	case *ast.ExternStatement:
+		return c.compileExternStatement(node)
+
 	case *ast.MemberExpression:
 		return c.compileMemberExpression(node)
 
@@ -851,6 +862,7 @@ func NewWithState(s *SymbolTable, constants []object.Object) *Compiler {
 	compiler.symbolTable = s
 	compiler.constants = constants
 	compiler.sourcePath = "<repl>"
+	compiler.externIndex = make(map[string]int)
 
 	return compiler
 }
@@ -994,6 +1006,27 @@ func (c *Compiler) compileMemberExpression(node *ast.MemberExpression) error {
 	c.emit(code.OpConstant, c.addConstant(name))
 	c.emit(code.OpMember)
 	return nil
+}
+
+func (c *Compiler) compileExternStatement(node *ast.ExternStatement) error {
+	if c.symbolTable.Has(node.Name.Value) {
+		return c.diag(node.Name.Token, diag.E0311, fmt.Sprintf("name `%s` already defined in this scope", node.Name.Value), "already defined")
+	}
+	c.defineExtern(node.Name.Value)
+	return nil
+}
+
+func (c *Compiler) defineExtern(name string) Symbol {
+	if c.externIndex == nil {
+		c.externIndex = make(map[string]int)
+	}
+	idx, ok := c.externIndex[name]
+	if !ok {
+		idx = len(c.externs)
+		c.externs = append(c.externs, name)
+		c.externIndex[name] = idx
+	}
+	return c.symbolTable.DefineExtern(idx, name)
 }
 
 func (c *Compiler) compileMemberAssignStatement(node *ast.MemberAssignStatement) error {

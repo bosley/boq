@@ -1,6 +1,11 @@
 package boq
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/bosley/boq/internal/object"
+)
 
 const bytecodeSuffix = ".boqc"
 
@@ -13,8 +18,9 @@ const (
 	inputBytecode
 )
 
-// Builder configures a compile-and-run session. Host symbol injection and
-// bytecode linking will attach here later without changing File, Source, or Run.
+// Builder configures a compile-and-run session. Host symbol injection
+// attaches here without changing File, Source, or Run. Bytecode linking
+// will attach later.
 type Builder struct {
 	kind         inputKind
 	inputs       int
@@ -22,10 +28,7 @@ type Builder struct {
 	sourceName   string
 	sourceText   string
 	bytecodeFile string
-
-	// Reserved for later growth:
-	// externs map[string]host function
-	// links   []compiled unit paths
+	externs      map[string]any
 }
 
 // New returns an empty builder.
@@ -58,6 +61,17 @@ func (b *Builder) Source(name, text string) *Builder {
 	return b
 }
 
+// Extern injects a host function or value under name. Scripts must declare
+// the name with `extern` before using it. Host functions use ordinary Go
+// signatures; Boq converts arguments and returns.
+func (b *Builder) Extern(name string, value any) *Builder {
+	if b.externs == nil {
+		b.externs = make(map[string]any)
+	}
+	b.externs[name] = value
+	return b
+}
+
 // BytecodeFile selects a compiled .boqc file to load and run.
 func (b *Builder) BytecodeFile(path string) *Builder {
 	b.inputs++
@@ -76,24 +90,47 @@ func (b *Builder) Build() (*Program, error) {
 		return nil, configError("boq accepts a single source file, source text, or bytecode file")
 	}
 
+	externs, err := bindExternTable(b.externs)
+	if err != nil {
+		return nil, configError(err.Error())
+	}
+
 	switch b.kind {
 	case inputFile:
 		if b.file == "" {
 			return nil, configError("source file path is empty")
 		}
-		return &Program{kind: inputFile, file: b.file}, nil
+		return &Program{kind: inputFile, file: b.file, externs: externs}, nil
 	case inputSource:
 		name := b.sourceName
 		if name == "" {
 			name = "<input>"
 		}
-		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText}, nil
+		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs}, nil
 	case inputBytecode:
 		if b.bytecodeFile == "" {
 			return nil, configError("bytecode file path is empty")
 		}
-		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile}, nil
+		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs}, nil
 	default:
 		return nil, configError("boq requires a source file, source text, or bytecode file")
 	}
+}
+
+func bindExternTable(raw map[string]any) (map[string]object.Object, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]object.Object, len(raw))
+	for name, value := range raw {
+		if name == "" {
+			return nil, fmt.Errorf("extern name is empty")
+		}
+		obj, err := bindExtern(name, value)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = obj
+	}
+	return out, nil
 }
