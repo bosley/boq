@@ -750,7 +750,7 @@ Shared behavior includes integer division, float promotion, `math.Mod` for float
 
 Details of opcodes, frames, and the fetch loop belong in [compiler+bytecode.md](compiler+bytecode.md) and [virtual-machine.md](virtual-machine.md).
 
-[`todo.md`](../todo.md) still lists the choice of default engine as open work. The current `boqc` path is compiler plus VM.
+The current `boqc` path is compiler plus VM.
 
 ## Code map
 

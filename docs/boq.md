@@ -177,7 +177,7 @@ print(fs.exists("."));
 
 ## Libraries and apps
 
-A library is a directory with `lib.boq`. An app is a directory with `app.boq`. `import("math")` is the dependency. The build is given each library directory with `-l` or `Library(path)`. The compiler reads `library "math"` from that `lib.boq`, builds or reuses the artifact, links the unit, and lifts its exports.
+A library is a directory with `lib.boq`. An app is a directory with `app.boq`. `import("math")` is the dependency. The build is given each outside library directory with `-l` or `Library(path)`. An app build also registers each immediate child directory that contains `lib.boq`. The compiler reads `library "math"` from that `lib.boq`, builds or reuses the artifact, links the unit, and lifts its exports.
 
 ```boq
 library "math";
@@ -197,7 +197,7 @@ import("math");
 print(add(2, 3));
 ```
 
-`import("math")` succeeds only when `math` is one of the library directories given to the build. A missing library is compile diagnostic `E0319`. A library cycle is `E0321`. A path that ends in `.boq` is a relative source import. Any other import path is a library name. A library may `import` another library by name; every needed directory still has to be given with `-l` or `Library(path)`.
+`import("math")` succeeds when `math` is a library directory given to the build, or when an app build discovered `math` as a child directory with `lib.boq`. A missing library is compile diagnostic `E0319`. A library cycle is `E0321`. A path that ends in `.boq` is a relative source import. Any other import path is a library name. A library may `import` another library by name; every needed directory still has to be given with `-l` or `Library(path)`.
 
 Directory builds write artifacts under that unit's `build/`. An app build compiles each given library into the app `build/` as `<name>.boqc`, reuses that file while the library hash matches, and links it into the app artifact. A library change rebuilds the local library binary and then the app. An app-only change reuses the local library binary and rebuilds the app. `boqc <libdir>` compiles the library and runs `tests/*.boq`. The build registers that library for its own `lib.boq` and tests, so those tests may `import` the library being built. Directory lookup and cycle failures use `E0319` and `E0321`. `E0010` remains the fallback for other build failures. `boqc -l examples/libs/math examples/app` builds and runs the app. `boqc -v` writes those stages, including each `-l` path and `lib.boq` check, to stderr.
 

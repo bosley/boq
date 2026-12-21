@@ -66,7 +66,7 @@ sequenceDiagram
   Parse-->>Caller: RootNode, diagnostics
 ```
 
-The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFileWithLibraries`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Directory builds parse `lib.boq` or `app.boq` through [`internal/build`](../internal/build/build.go). Both call `parser.Parse`.
+The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs through `boq` use [`FromFileWithLibrariesTraceModules`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Directory builds parse `lib.boq` or `app.boq` through [`internal/build`](../internal/build/build.go). Both call `parser.Parse`.
 
 ## Object interplay
 
@@ -497,6 +497,16 @@ Function parameter lists copy each current token into an `Identifier` using that
 | `parseArrayLiteral` | [`parser/parser.go`](../parser/parser.go) | `ArrayLiteral` |
 | `parseHashLiteral` | [`parser/parser.go`](../parser/parser.go) | `HashLiteral` |
 | `parseIndexExpr` | [`parser/parser.go`](../parser/parser.go) | `IndexExpression` |
+| `parseExportStatement` | [`parser/parser.go`](../parser/parser.go) | `ExportStatement` |
+| `parseImportStatement` | [`parser/parser.go`](../parser/parser.go) | `ImportStatement` |
+| `parseUseStatement` | [`parser/parser.go`](../parser/parser.go) | `UseStatement` |
+| `parseExternStatement` | [`parser/parser.go`](../parser/parser.go) | `ExternStatement` |
+| `parseLibraryStatement` | [`parser/parser.go`](../parser/parser.go) | `LibraryStatement` |
+| `parseAppStatement` | [`parser/parser.go`](../parser/parser.go) | `AppStatement` |
+| `parseVersionStatement` | [`parser/parser.go`](../parser/parser.go) | `VersionStatement` |
+| `parseAuthorStatement` | [`parser/parser.go`](../parser/parser.go) | `AuthorStatement` |
+| `parseEnvLiteral` | [`parser/parser.go`](../parser/parser.go) | `EnvLiteral` |
+| `parseMemberExpr` | [`parser/parser.go`](../parser/parser.go) | `MemberExpression` |
 
 ## Precedence
 
@@ -513,7 +523,7 @@ Precedence constants live in [`parser/parser.go`](../parser/parser.go). Higher n
 | 7 | `Mod` | 7 | `%` |
 | 8 | `Prefix` | 8 | `-x`, `!x` (right-hand parse precedence) |
 | 9 | `Call` | 9 | `(` as infix call |
-| 10 | `Index` | 10 | `[` as infix index |
+| 10 | `Index` | 10 | `[` as infix index, `.` as infix member |
 
 ```mermaid
 flowchart BT
@@ -525,14 +535,14 @@ flowchart BT
   PROD --> MOD["Mod: %"]
   MOD --> PRE["Prefix: unary - !"]
   PRE --> CALL["Call"]
-  CALL --> IDX["Index"]
+  CALL --> IDX["Index / member"]
 ```
 
 Infix operators are left-associative: `parseInfixExpression` parses the right-hand side at the operator’s own precedence, so `a + b + c` becomes `((a + b) + c)`. Prefix operators parse the right-hand side at `Prefix`, so `-a * b` becomes `((-a) * b)`.
 
 `%` uses precedence 7; `*` and `/` use precedence 6, so `a * b % c` becomes `(a * (b % c))`. `&&` and `||` share precedence 2; `==` and `!=` use precedence 3, so `a == b && c` becomes `((a == b) && c)`, and `a && b || c && d` becomes `(((a && b) || c) && d)`. Comparisons chain left-associatively: `1 < 2 < 3` becomes `((1 < 2) < 3)`.
 
-Index uses precedence 10 and call uses precedence 9, so `f(x)[0]` is an index of a call, and `[1, 2, 3, 4][b * c]` is an index of an array literal. [`TestOperatorPrecedenceParsing`](../parser/parser_test.go) checks these shapes through `RootNode.String()`.
+Index and member use precedence 10 and call uses precedence 9, so `f(x)[0]` is an index of a call, `obj.name` is member access, and `[1, 2, 3, 4][b * c]` is an index of an array literal. [`TestOperatorPrecedenceParsing`](../parser/parser_test.go) checks these shapes through `RootNode.String()`.
 
 ## AST
 
@@ -661,7 +671,7 @@ flowchart TD
 
 | Path | Parse entry | Next step |
 |------|-------------|-----------|
-| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
+| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFileWithLibrariesTraceModules`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
 | REPL [`internal/repl`](../internal/repl/repl.go) | [`origin.FromLine`](../internal/origin/line_originator.go) → `parser.Parse` | `compiler.NewWithState` then VM; last popped value is printed |
 | [`cmd/benchmark`](../cmd/benchmark/main.go) `-engine vm` | [`boq.New().Source`](../builder.go) | compile then VM through `boq.Program` |
 | benchmark `-engine eval` | same parse | [`evaluator.Eval`](../internal/evaluator/evaluator.go) |

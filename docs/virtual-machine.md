@@ -254,8 +254,8 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpReturnValue` | | pop result, restore caller stack, push result | pop frame |
 | `OpReturn` | | restore caller stack, push `Null` | pop frame |
 | `OpMakeEnv` | `uint16` n | pop n name/cell/const triples, push `Env` | |
-| `OpMember` | | pop name, pop env, push member | error if the name is private |
-| `OpSetMember` | | pop value, name, env, push value | error on private or const members |
+| `OpMember` | | pop name, pop object, push member | `env` or host object; error if an `env` name is private |
+| `OpSetMember` | | pop value, name, env, push value | assignment is for `env` values; error on private or const members, or on a host object |
 | `OpImport` | `uint16` page | | run the page with a fresh globals slice and that page's constant pool |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
 | `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |

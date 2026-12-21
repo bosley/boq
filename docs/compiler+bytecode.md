@@ -22,7 +22,7 @@ Related layers: [lexing and parsing](lexing+parsing.md) produce the AST, [gramma
 
 ## Where compilation sits
 
-`boqc` is the default driver. A source file, bytecode file, or app/library directory is compiled or loaded, then run on the VM. The tree-walking evaluator remains available to the REPL helpers and the benchmark, and is documented in [evaluator](evauator.md).
+`boqc` is the default driver. A source file, bytecode file, or app/library directory is compiled or loaded, then run on the VM. The REPL also compiles each line and runs it on the VM. The tree-walking evaluator remains available to tests and the benchmark, and is documented in [evaluator](evauator.md).
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ File and line originators always construct a fresh compiler. The REPL keeps one 
 sequenceDiagram
   participant CLI as boqc
   participant Prog as boq.Program
-  participant Origin as origin.FromFileWithLibraries
+  participant Origin as origin.FromFileWithLibrariesTraceModules
   participant Parser as parser.Parse
   participant Comp as compiler.Compiler
   participant VM as vm.VM

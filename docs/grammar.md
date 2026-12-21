@@ -113,7 +113,7 @@ A lone `&` or `|` is `ILLEGAL`. See [`lexer.TestIllegalAmpersandAndPipe`](../lex
 | String | Text between `"` and the next `"` or end of input | `"hello world"`, `"foo bar"` |
 | Boolean | `true` or `false` | `true`, `false` |
 
-An identifier uses letters, `_`, and `?`. The input `x1` is the identifier `x` followed by the integer `1`. The input `5.` is an integer followed by `ILLEGAL`. The input `1e2` is integer `1` plus identifier `e2`.
+An identifier uses letters, `_`, and `?`. The input `x1` is the identifier `x` followed by the integer `1`. The input `5.` is integer `5` followed by `PERIOD` `.`. The input `1e2` is integer `1`, identifier `e`, then integer `2`.
 
 ## Program structure
 
@@ -873,7 +873,7 @@ These notes record what the current parser accepts and which nearby spellings fa
 | Postfix | Operand is an identifier: `x++` parses. `(x)++` and `arr[0]++` produce parse errors |
 | `else if` | Parse error. Nested branching uses `else { if (...) { ... } }` |
 | `{` at expression start | Hash literal. Blocks appear as `if` / `func` / `for` bodies and `env({ ... })` |
-| `import` | Statement only. Paths are string literals. A path that ends in `.boq` loads a source file. Any other path is a library name given to the build with `-l` or `Library(path)`. `let x = import("file.boq")` is a parse error |
+| `import` | Statement only. Paths are string literals. A path that ends in `.boq` loads a source file. Any other path is a library name given to the build with `-l` or `Library(path)`, or discovered as an app child directory with `lib.boq`. `let x = import("file.boq")` is a parse error |
 | `use` | Statement only. Names are string literals. Each name binds that module’s `env` as a const. `let x = use("fs")` is a parse error |
 | `extern` | Statement only. Declares a host name. The binding is constant |
 | `library` / `app` / `version` / `author` | Statement only. `library` is legal in `lib.boq`. `app` is legal in `app.boq`. `version` and `author` are legal in either entry file. Each takes one string |

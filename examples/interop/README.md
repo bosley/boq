@@ -8,6 +8,6 @@ From the repository root:
 go run ./examples/interop
 ```
 
-`script.boq` uses a string function, an integer function, a hash lookup, injected string, integer, and array values, and `libAdd` from the Boq library. `modules.boq` loads the native `fs` module with `Stdlib()` and a custom `demo` module with `Module(...)`. The demo then shows that assigning to `greet` is rejected because extern bindings are constant.
+`script.boq` uses a string function, an integer function, a hash lookup, injected string, integer, and array values, and `libAdd` from the Boq library. `modules.boq` loads the native `fs` module with `Stdlib()` and a custom `demo` module with `Module(...)`. A third host program then compiles `extern greet; greet = func(x) { x };` and shows that assigning to `greet` is rejected because extern bindings are constant.
 
 Supported host Go types are listed in [docs/boq.md](../../docs/boq.md#supported-go-types). Library directories are described in [docs/boq.md](../../docs/boq.md#libraries-and-apps).

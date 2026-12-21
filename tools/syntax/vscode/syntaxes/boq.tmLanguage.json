@@ -86,7 +86,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.boq",
-          "match": "(?<![A-Za-z_?])(?:print|len|first|last|rest|push|pop|split|join)(?![A-Za-z_?])"
+          "match": "(?<![A-Za-z_?])(?:print|len|first|last|rest|push|pop|split|join|bytes|string)(?![A-Za-z_?])"
         }
       ]
     },
