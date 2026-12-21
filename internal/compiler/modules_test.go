@@ -122,14 +122,14 @@ func TestCompileModuleErrors(t *testing.T) {
 		dir     string
 		contain string
 	}{
-		{"export in if", `if (true) { export n = 1; }`, ".", "export is only legal at the top level of a file or env body"},
-		{"return in env", `env({ return 1; })`, ".", "return inside env"},
-		{"assign builtin", `len = 1;`, ".", "cannot assign to builtin len"},
-		{"assign function name", `let f = func() { f = 1; };`, ".", "cannot assign to function name f"},
-		{"missing import", `import("nope.boq");`, dir, "import nope.boq:"},
-		{"import parse error", `import("bad.boq");`, dir, "import bad.boq:"},
-		{"reexport", `export n = 1; export n = 2;`, ".", "name n already defined in this scope"},
-		{"let then export", `let n = 1; export n = 2;`, ".", "name n already defined in this scope"},
+		{"export in if", `if (true) { export n = 1; }`, ".", "E0310"},
+		{"return in env", `env({ return 1; })`, ".", "E0307"},
+		{"assign builtin", `len = 1;`, ".", "E0303"},
+		{"assign function name", `let f = func() { f = 1; };`, ".", "E0304"},
+		{"missing import", `import("nope.boq");`, dir, "E0314"},
+		{"import parse error", `import("bad.boq");`, dir, "E0315"},
+		{"reexport", `export n = 1; export n = 2;`, ".", "E0311"},
+		{"let then export", `let n = 1; export n = 2;`, ".", "E0311"},
 	}
 
 	for _, tt := range cases {

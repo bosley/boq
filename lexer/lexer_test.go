@@ -383,6 +383,10 @@ func TestIllegalAmpersandAndPipe(t *testing.T) {
 	if pipe.Type != token.Illegal || pipe.Literal != "|" || pipe.Line != 1 {
 		t.Fatalf("expected illegal '|', got type=%q literal=%q line=%d", pipe.Type, pipe.Literal, pipe.Line)
 	}
+
+	if !hasLexCode(l, "E0101") {
+		t.Fatalf("expected E0101 for illegal characters, got %v", l.Errors())
+	}
 }
 
 func TestUnterminatedString(t *testing.T) {
@@ -397,6 +401,44 @@ func TestUnterminatedString(t *testing.T) {
 	if eof.Type != token.EOF {
 		t.Fatalf("expected EOF after unterminated string, got %q", eof.Type)
 	}
+
+	if !hasLexCode(l, "E0102") {
+		t.Fatalf("expected E0102 for unterminated string, got %v", l.Errors())
+	}
+}
+
+func TestUnterminatedBlockComment(t *testing.T) {
+	l := New("/* still open")
+	tok := l.NextToken()
+	if tok.Type != token.EOF {
+		t.Fatalf("expected EOF after unclosed comment, got %q", tok.Type)
+	}
+	if !hasLexCode(l, "E0103") {
+		t.Fatalf("expected E0103 for unterminated comment, got %v", l.Errors())
+	}
+}
+
+func TestTokenColumns(t *testing.T) {
+	l := New("let x = 1;")
+
+	letTok := l.NextToken()
+	if letTok.Column != 1 || letTok.Length != 3 {
+		t.Fatalf("let span = col %d len %d, want col 1 len 3", letTok.Column, letTok.Length)
+	}
+
+	ident := l.NextToken()
+	if ident.Column != 5 || ident.Length != 1 {
+		t.Fatalf("x span = col %d len %d, want col 5 len 1", ident.Column, ident.Length)
+	}
+}
+
+func hasLexCode(l *Lexer, code string) bool {
+	for _, err := range l.Errors() {
+		if string(err.Code) == code {
+			return true
+		}
+	}
+	return false
 }
 
 func TestTrailingDotIsIntegerThenPeriod(t *testing.T) {

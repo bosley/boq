@@ -4,16 +4,19 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-
+	"os"
 	"strings"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/evaluator"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/origin"
 	"github.com/bosley/boq/internal/vm"
 )
+
+const replFilename = "<repl>"
 
 // Start - starts REPL, passes stdin to lexer line by line
 func Start(in io.Reader, out io.Writer) {
@@ -46,13 +49,13 @@ func Start(in io.Reader, out io.Writer) {
 
 		program := originator.Ast()
 		if errs := originator.Errors(); len(errs) > 0 || program == nil {
-			printParserErrors(out, errs)
+			printDiagnostics(out, errs, originator.Sources())
 			originator.Reset()
 			continue
 		}
 
-		if err := compileAndExecute(symbolTable, constants, program, globals, out); err != nil {
-			fmt.Fprintf(out, "Compilation failed:\n %s\n", err)
+		if err := compileAndExecute(symbolTable, constants, program, globals, line, out); err != nil {
+			printDiagnostics(out, diag.FromError(err), map[string]string{replFilename: line})
 			continue
 		}
 	}
@@ -71,9 +74,11 @@ func compileAndExecute(
 	constants []object.Object,
 	program *ast.RootNode,
 	globals []object.Object,
+	line string,
 	out io.Writer,
 ) error {
 	comp := compiler.NewWithState(symbolTable, constants)
+	comp.SetSource(replFilename, line)
 	err := comp.Compile(program)
 	if err != nil {
 		return err
@@ -97,9 +102,10 @@ func compileAndExecute(
 	return nil
 }
 
-func printParserErrors(out io.Writer, errors []string) {
-	io.WriteString(out, "Parse errors:\n")
-	for _, msg := range errors {
-		io.WriteString(out, "\t"+msg+"\n")
+func printDiagnostics(out io.Writer, errors []diag.Diagnostic, sources map[string]string) {
+	color := false
+	if f, ok := out.(*os.File); ok {
+		color = diag.ColorEnabled(f)
 	}
+	diag.Render(out, errors, sources, color, false)
 }

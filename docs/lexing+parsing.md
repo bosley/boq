@@ -32,7 +32,7 @@ Boq turns source text into an abstract syntax tree (AST) in two passes: the [lex
 
 ## Pipeline
 
-A `.boq` file or REPL line enters as a Go string. [`parser.Parse`](../parser/parser.go) constructs a [`lexer.Lexer`](../lexer/lexer.go), wraps it in a [`parser.Parser`](../parser/parser.go), and returns an [`ast.RootNode`](../ast/ast.go) plus a list of error strings.
+A `.boq` file or REPL line enters as a Go string. [`parser.Parse`](../parser/parser.go) constructs a [`lexer.Lexer`](../lexer/lexer.go), wraps it in a [`parser.Parser`](../parser/parser.go), and returns an [`ast.RootNode`](../ast/ast.go) plus a list of numbered diagnostics. See [errors](errors.md).
 
 ```mermaid
 flowchart LR
@@ -63,7 +63,7 @@ sequenceDiagram
     Parser->>Lexer: NextToken as needed
     Parser->>AST: append Statement
   end
-  Parse-->>Caller: RootNode, []string errors
+  Parse-->>Caller: RootNode, diagnostics
 ```
 
 The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFile`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Both call `parser.Parse`.
@@ -80,19 +80,22 @@ classDiagram
     position int
     readPosition int
     line int
+    column int
     NextToken() Token
   }
   class Token {
     Type Type
     Literal string
     Line int
+    Column int
+    Length int
   }
   class Parser {
     lexer *Lexer
     currentToken Token
     peekToken Token
     prevToken Token
-    errors []string
+    errors []Diagnostic
     prefixParseFuncs
     infixParseFuncs
     postfixParseFuncs
@@ -115,13 +118,13 @@ classDiagram
 | Object | Package | Role |
 |--------|---------|------|
 | `Lexer` | [`lexer`](../lexer/lexer.go) | Holds `[]rune` source and emits one `Token` per `NextToken` call |
-| `Token` | [`token`](../token/token.go) | `Type`, source `Literal`, 1-based `Line` |
+| `Token` | [`token`](../token/token.go) | `Type`, source `Literal`, 1-based `Line` and `Column`, rune `Length` |
 | `Parser` | [`parser`](../parser/parser.go) | Recursive descent for statements, Pratt parsing for expressions |
 | `RootNode` | [`ast`](../ast/ast.go) | Program root: a slice of `Statement` values |
 
 ## Lexer
 
-[`lexer.New`](../lexer/lexer.go) converts the input string to `[]rune`, sets `line` to `1`, and calls `readChar` once so `char` holds the first character.
+[`lexer.New`](../lexer/lexer.go) converts the input string to `[]rune`, sets `line` to `1`, and calls `readChar` once so `char` holds the first character at column `1`.
 
 ### Input cursor
 
@@ -133,6 +136,7 @@ The lexer keeps two indexes into `input`:
 | `readPosition` | Index of the next character to load |
 | `char` | Current rune, or `0` at end of input |
 | `line` | 1-based line of `char` |
+| `column` | 1-based column of `char` |
 
 ```mermaid
 flowchart LR
@@ -174,18 +178,18 @@ stateDiagram-v2
 
 ### Whitespace, comments, and line numbers
 
-`skipWhitespace` consumes space, tab, newline (`\n`), and carriage return (`\r`). Each `\n` increments `line`. A `\r` is whitespace and leaves the line unchanged, so `\r\n` still advances the line once.
+`skipWhitespace` consumes space, tab, newline (`\n`), and carriage return (`\r`). `readChar` advances `line` and resets `column` after a `\n`. A `\r` is whitespace and leaves the line unchanged, so `\r\n` still advances the line once.
 
 The lexer discards comment text during scanning:
 
 | Form | Scanner | Line handling |
 |------|---------|----------------|
 | `// ...` | [`skipSingleLineComment`](../lexer/lexer.go) reads until `\n` or end of input | The following `skipWhitespace` counts the newline |
-| `/* ... */` | [`skipMultiLineComment`](../lexer/lexer.go) reads until `*/` or end of input | Each `\n` inside the comment increments `line` |
+| `/* ... */` | [`skipMultiLineComment`](../lexer/lexer.go) reads until `*/` or end of input | `readChar` advances `line` on each `\n` inside the comment |
 
-After either comment, `NextToken` calls itself, so comments can sit between any two tokens. An unclosed `/*` comment consumes the rest of the input. The first `*/` ends a block comment; inner `/*` sequences stay inside the same comment.
+After either comment, `NextToken` calls itself, so comments can sit between any two tokens. An unclosed `/*` comment consumes the rest of the input and records `E0103`. The first `*/` ends a block comment; inner `/*` sequences stay inside the same comment.
 
-Line numbers on tokens are 1-based. [`TestLineNumbersStartAtOne`](../lexer/lexer_test.go) and [`TestMultiLineCommentCountsNewlines`](../lexer/lexer_test.go) lock that in.
+Line and column numbers on tokens are 1-based. [`TestLineNumbersStartAtOne`](../lexer/lexer_test.go), [`TestMultiLineCommentCountsNewlines`](../lexer/lexer_test.go), and [`TestTokenColumns`](../lexer/lexer_test.go) lock that in.
 
 ### Identifiers and keywords
 
@@ -222,7 +226,7 @@ The lexer stores the original spelling in `Literal`. Conversion to `int64` or `f
 
 A string starts at `"`. [`readString`](../lexer/lexer.go) advances until the next `"` or end of input and returns the runes between the quotes. The token literal omits the surrounding quotes.
 
-A backslash is an ordinary character inside a string. The first `"` ends the literal, so `"a\"b"` scans as string `a\`, identifier `b`, and an empty string. A string may contain a newline; the lexer leaves `line` unchanged while inside the quotes, and the token keeps the line of the opening quote. An unterminated string yields a `STRING` token whose literal runs to end of input.
+A backslash is an ordinary character inside a string. The first `"` ends the literal, so `"a\"b"` scans as string `a\`, identifier `b`, and an empty string. A string may contain a newline; the token keeps the line and column of the opening quote, and later tokens see the updated cursor. An unterminated string yields a `STRING` token whose literal runs to end of input and records `E0102`.
 
 ### Operators and delimiters
 
@@ -240,7 +244,7 @@ Single-character tokens are emitted from the current rune. Two-character tokens 
 | `\|` | `\|` | `\|\|` |
 | `/` | `/` or `*` | comment, skipped |
 
-A lone `&` or `|` becomes `ILLEGAL` with that character as the literal. Any other unknown rune, including `@`, `#`, and `$`, also becomes `ILLEGAL`. Spaces split operators: `+ +` is two `+` tokens.
+A lone `&` or `|` becomes `ILLEGAL` with that character as the literal and records `E0101`. Any other unknown rune, including `@`, `#`, and `$`, also becomes `ILLEGAL`. Spaces split operators: `+ +` is two `+` tokens.
 
 ## Token table
 
@@ -408,11 +412,11 @@ A trailing `;` is consumed when present. `let x = 1` and `let x = 1;` both parse
 
 A `for` loop is C-style: `for (<init>; <condition>; <post>) { ... }`. Init must be a `let` binding or an assignment. Post may be an assignment or an expression statement, which is how `x++` appears in the tests. `const` init and a bare expression init are parse errors.
 
-`parseBlockStatement` collects statements until `}` or `EOF`. An unclosed block that hits end of input can finish with an empty error list.
+`parseBlockStatement` collects statements until `}` or `EOF`. An unclosed block that hits end of input records `E0208`.
 
 ### Expression parsing
 
-[`parseExpr`](../parser/parser.go) looks up `prefixParseFuncs[currentToken.Type]`. A missing prefix function records `No prefix parse function for <TYPE> found` and returns `nil`.
+[`parseExpr`](../parser/parser.go) looks up `prefixParseFuncs[currentToken.Type]`. A missing prefix function records `E0202` (`expected expression`) and returns `nil`.
 
 After the prefix result, the loop continues while peek is a token other than `;` and `peek` precedence is strictly greater than the caller’s precedence. When peek lacks an infix function, the loop stops and returns the left expression.
 
@@ -588,36 +592,38 @@ Hash `String()` sorts pair renderings so tests stay stable. Keys may be any expr
 
 ## Errors and recovery
 
-The lexer always emits a token. Unknown characters become `ILLEGAL` and parsing continues until the parser sees that token.
+The lexer always emits a token. Unknown characters become `ILLEGAL` and record `E0101`. The parser skips `ILLEGAL` tokens so one bad character does not also produce `E0202`.
 
-The parser appends messages to `Parser.errors` and keeps going. [`ParseProgram`](../parser/parser.go) and [`parseBlockStatement`](../parser/parser.go) advance one token after each statement and start the next statement from there.
+The parser appends diagnostics to `Parser.errors` and keeps going. [`ParseProgram`](../parser/parser.go) and [`parseBlockStatement`](../parser/parser.go) advance one token after each statement and start the next statement from there. [`Parser.Errors`](../parser/parser.go) returns lexer diagnostics followed by parse diagnostics.
 
 Several statement parsers return a typed `nil` pointer on failure (`parseLetStatement`, `parseConstStatement`, `parseAssignStatement`, `parseForStatement`). In Go that pointer stored in a `Statement` interface is a non-nil interface value, so `ParseProgram` can still append it. Callers that treat a non-empty `Errors()` list as failure, including [`origin.Ast`](../internal/origin/file_originator.go), discard the tree.
 
-| Situation | Where recorded | Message shape |
-|-----------|----------------|---------------|
-| Peek token has the wrong type | `peekError` | `Line: <n>: Expected next token to be <TYPE>, got: <TYPE> instead` |
-| No prefix function for current token | `noPrefixParseFuncError` | `Line <n>: No prefix parse function for <TYPE> found` |
-| Integer conversion failed | `parseIntegerLiteral` | `Line <n>: Could not parse "<lit>" as integer` |
-| Float conversion failed | `parseFloatLiteral` | `Line <n>: Could not parse "<lit>" as float` |
-| `for` init is neither `let` nor assignment | `parseForStatement` | `Line <n>: Expected for-loop initializer to be a let binding or assignment, got: <TYPE>` |
-| Unknown source character | lexer | Token type `ILLEGAL`; parser then reports a missing prefix function if that token starts an expression |
+| Situation | Code |
+|-----------|------|
+| Unexpected character | `E0101` |
+| Unterminated string | `E0102` |
+| Unterminated block comment | `E0103` |
+| Peek token has the wrong type | `E0201` |
+| Missing expression | `E0202` |
+| Invalid integer or float literal | `E0203` / `E0204` |
+| `for` init is neither `let` nor assignment | `E0205` |
+| Unclosed `}`, `)`, or `]` | `E0208` |
 
 Examples of current parse results:
 
 | Source | Result |
 |--------|--------|
-| `let x = ;` | Error: no prefix parse function for `;` |
+| `let x = ;` | `E0202` expected expression |
 | `x = ;` | Error list non-empty |
-| `&` | `ILLEGAL` token, then missing prefix function |
-| `5++` | Error: no prefix parse function for `++` |
-| `+5` | Error: no prefix parse function for `+` |
-| `08` | Error: could not parse `"08"` as integer |
-| `if (true) { 1` | Parses; block ends at `EOF` |
-| `return;` | Error: no prefix parse function for `;` |
-| `for (x < 2; x++) { x }` | For-init error, then further errors as leftover tokens are parsed as statements |
+| `&` | `E0101` unexpected character |
+| `5++` | `E0202` or leftover `++` |
+| `+5` | `E0202` expected expression |
+| `08` | `E0203` invalid integer |
+| `if (true) { 1` | `E0208` unclosed `}` |
+| `return;` | `E0202` expected expression |
+| `for (x < 2; x++) { x }` | `E0205`, then further errors as leftover tokens are parsed as statements |
 
-The REPL prints `Parse errors:` and each message. `boqc` prints `N errors:` and exits. Both paths use originator errors, which include parse messages when `parser.Parse` fails.
+The REPL and `boqc` render diagnostics with a source caret. See [errors](errors.md).
 
 ## Handoff to compiler and evaluator
 
@@ -668,6 +674,7 @@ Run them with `go test ./lexer ./parser ./ast ./internal/origin` or `make test`.
 | [`ast/`](../ast/ast.go) | Node interfaces and one file per node type |
 | [`internal/origin/`](../internal/origin/origin.go) | File and line originators that call `parser.Parse` |
 | [`docs/grammar.md`](grammar.md) | Language grammar |
+| [`docs/errors.md`](errors.md) | Numbered diagnostics and terminal display |
 | [`docs/compiler+bytecode.md`](compiler+bytecode.md) | AST to bytecode |
 | [`docs/evauator.md`](evauator.md) | Tree-walking evaluator |
 | [`docs/virtual-machine.md`](virtual-machine.md) | Bytecode VM |

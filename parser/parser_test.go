@@ -1248,7 +1248,7 @@ func checkParserErrors(t *testing.T, p *Parser) {
 
 	t.Errorf("Parser has %d errors", len(errors))
 	for _, msg := range errors {
-		t.Errorf("Parser error: %q", msg)
+		t.Errorf("Parser error: %s", msg)
 	}
 	t.FailNow()
 }
@@ -1484,26 +1484,47 @@ func TestMemberAssignParsing(t *testing.T) {
 }
 
 func TestParseErrors(t *testing.T) {
-	cases := []string{
-		"(x)++",
-		"arr[0]++",
-		"++x",
-		"x++++",
-		"if (true) { 1 } else if (false) { 2 }",
-		"arr[0] = 1",
-		"return;",
-		"import()",
-		"env(1)",
-		"for (const x = 1; x < 2; x++) { x }",
-		"[1,]",
-		"add(1,)",
-		";",
+	cases := []struct {
+		input string
+		code  string
+	}{
+		{"(x)++", "E0211"},
+		{"arr[0]++", "E0211"},
+		{"++x", "E0202"},
+		{"x++++", "E0211"},
+		{"if (true) { 1 } else if (false) { 2 }", "E0209"},
+		{"arr[0] = 1", "E0206"},
+		{"return;", "E0202"},
+		{"import()", "E0207"},
+		{"env(1)", "E0201"},
+		{"for (const x = 1; x < 2; x++) { x }", "E0205"},
+		{"[1,]", "E0209"},
+		{"add(1,)", "E0209"},
+		{";", "E0209"},
+		{"let x = ;", "E0202"},
+		{`let x = import("file.boq");`, "E0210"},
+		{"if (true) { 1", "E0208"},
+		{`"hello`, "E0102"},
+		{"/* open", "E0103"},
+		{"&", "E0101"},
+		{"08", "E0203"},
 	}
 
-	for _, input := range cases {
-		_, errs := Parse(input)
+	for _, tt := range cases {
+		_, errs := Parse(tt.input)
 		if len(errs) == 0 {
-			t.Errorf("expected parse errors for %q", input)
+			t.Errorf("expected parse errors for %q", tt.input)
+			continue
+		}
+		found := false
+		for _, err := range errs {
+			if string(err.Code) == tt.code {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("Parse(%q) errors %v, want code %s", tt.input, errs, tt.code)
 		}
 	}
 }

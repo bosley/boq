@@ -1,0 +1,2 @@
+// E0301: undefined variable
+print(missing);

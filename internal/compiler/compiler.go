@@ -8,8 +8,10 @@ import (
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/parser"
+	"github.com/bosley/boq/token"
 )
 
 // EmittedInstruction represents an instruction through an opcode and it's position
@@ -50,6 +52,7 @@ type compilerState struct {
 	exportAllowed bool
 	moduleExports []moduleExport
 	sourceDir     string
+	sourcePath    string
 	inEnv         bool
 }
 
@@ -66,6 +69,8 @@ type Compiler struct {
 	compiledPages map[string]int
 	loading       map[string]bool
 	sourceDir     string
+	sourcePath    string
+	sources       map[string]string
 	exportAllowed bool
 	moduleExports []moduleExport
 	inEnv         bool
@@ -104,8 +109,41 @@ func NewWithDir(dir string) *Compiler {
 		compiledPages: make(map[string]int),
 		loading:       make(map[string]bool),
 		sourceDir:     dir,
+		sourcePath:    "<input>",
+		sources:       make(map[string]string),
 		exportAllowed: true,
 	}
+}
+
+// NewWithFile creates a compiler for a source file path.
+func NewWithFile(path string) *Compiler {
+	c := NewWithDir(filepath.Dir(path))
+	c.sourcePath = path
+	return c
+}
+
+// SetSource records source text used when rendering diagnostics.
+func (c *Compiler) SetSource(path, src string) {
+	if c.sources == nil {
+		c.sources = make(map[string]string)
+	}
+	c.sources[path] = src
+	if c.sourcePath == "<input>" || c.sourcePath == "" {
+		c.sourcePath = path
+	}
+}
+
+// Sources returns source text keyed by the file names used in diagnostics.
+func (c *Compiler) Sources() map[string]string {
+	out := make(map[string]string, len(c.sources))
+	for k, v := range c.sources {
+		out[k] = v
+	}
+	return out
+}
+
+func (c *Compiler) diag(tok token.Token, code diag.Code, message, label string) error {
+	return diag.Errors{diag.New(code, diag.CategoryCompile, c.sourcePath, tok, message, label)}
 }
 
 // Bytecode returns a pointer to a Bytecode intialized with our compilers instructions & constants
@@ -128,6 +166,7 @@ func (c *Compiler) snapshot() compilerState {
 		exportAllowed: c.exportAllowed,
 		moduleExports: c.moduleExports,
 		sourceDir:     c.sourceDir,
+		sourcePath:    c.sourcePath,
 		inEnv:         c.inEnv,
 	}
 }
@@ -141,6 +180,7 @@ func (c *Compiler) restore(state compilerState) {
 	c.exportAllowed = state.exportAllowed
 	c.moduleExports = state.moduleExports
 	c.sourceDir = state.sourceDir
+	c.sourcePath = state.sourcePath
 	c.inEnv = state.inEnv
 }
 
@@ -288,7 +328,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		case "!=":
 			c.emit(code.OpNotEqual)
 		default:
-			return fmt.Errorf("unknown operator %s", node.Operator)
+			return c.diag(node.Token, diag.E0306, fmt.Sprintf("unknown operator %s", node.Operator), "unknown operator")
 		}
 
 	case *ast.IntegerLiteral:
@@ -318,16 +358,16 @@ func (c *Compiler) Compile(node ast.Node) error {
 		case "-":
 			c.emit(code.OpMinus)
 		default:
-			return fmt.Errorf("unknown operator %s", node.Operator)
+			return c.diag(node.Token, diag.E0306, fmt.Sprintf("unknown operator %s", node.Operator), "unknown operator")
 		}
 
 	case *ast.PostfixExpression:
 		symbol, ok := c.symbolTable.Resolve(node.TokenLiteral())
 		if !ok {
-			return fmt.Errorf("undefined variable %s", node.TokenLiteral())
+			return c.diag(node.Token, diag.E0301, fmt.Sprintf("undefined variable `%s`", node.TokenLiteral()), "not found in this scope")
 		}
 		if symbol.Constant {
-			return fmt.Errorf("cannot assign to const %s", node.TokenLiteral())
+			return c.diag(node.Token, diag.E0302, fmt.Sprintf("cannot assign to const `%s`", node.TokenLiteral()), fmt.Sprintf("`%s` is constant", node.TokenLiteral()))
 		}
 
 		c.loadSymbol(symbol)
@@ -338,7 +378,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		case "--":
 			c.emit(code.OpMinusMinus)
 		default:
-			return fmt.Errorf("unknown operator %s", node.Operator)
+			return c.diag(node.Token, diag.E0306, fmt.Sprintf("unknown operator %s", node.Operator), "unknown operator")
 		}
 
 	case *ast.IfExpression:
@@ -425,18 +465,18 @@ func (c *Compiler) Compile(node ast.Node) error {
 	case *ast.AssignStatement:
 		symbol, ok := c.symbolTable.Resolve(node.Name.Value)
 		if !ok {
-			return fmt.Errorf("undefined variable %s", node.Name.Value)
+			return c.diag(node.Name.Token, diag.E0301, fmt.Sprintf("undefined variable `%s`", node.Name.Value), "not found in this scope")
 		}
 
 		if symbol.Constant {
-			return fmt.Errorf("cannot assign to const %s", node.Name.Value)
+			return c.diag(node.Name.Token, diag.E0302, fmt.Sprintf("cannot assign to const `%s`", node.Name.Value), fmt.Sprintf("`%s` is constant", node.Name.Value))
 		}
 
 		switch symbol.Scope {
 		case BuiltinScope:
-			return fmt.Errorf("cannot assign to builtin %s", node.Name.Value)
+			return c.diag(node.Name.Token, diag.E0303, fmt.Sprintf("cannot assign to builtin `%s`", node.Name.Value), "builtin names are read-only")
 		case FunctionScope:
-			return fmt.Errorf("cannot assign to function name %s", node.Name.Value)
+			return c.diag(node.Name.Token, diag.E0304, fmt.Sprintf("cannot assign to function name `%s`", node.Name.Value), "function name is read-only")
 		}
 
 		err := c.Compile(node.Value)
@@ -452,7 +492,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		case FreeScope:
 			c.emit(code.OpSetFree, symbol.Index)
 		default:
-			return fmt.Errorf("cannot assign to %s", node.Name.Value)
+			return c.diag(node.Name.Token, diag.E0305, fmt.Sprintf("cannot assign to `%s`", node.Name.Value), "this binding cannot be assigned")
 		}
 
 	case *ast.ConstStatement:
@@ -472,7 +512,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 	case *ast.Identifier:
 		symbol, ok := c.symbolTable.Resolve(node.Value)
 		if !ok {
-			return fmt.Errorf("undefined variable %s", node.Value)
+			return c.diag(node.Token, diag.E0301, fmt.Sprintf("undefined variable `%s`", node.Value), "not found in this scope")
 		}
 
 		c.loadSymbol(symbol)
@@ -574,7 +614,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 
 	case *ast.ReturnStatement:
 		if c.inEnv {
-			return fmt.Errorf("return inside env")
+			return c.diag(node.Token, diag.E0307, "`return` is not allowed inside `env`", "`return` is not allowed here")
 		}
 		err := c.Compile(node.ReturnValue)
 		if err != nil {
@@ -585,7 +625,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 
 	case *ast.BreakStatement:
 		if len(c.loops) == 0 {
-			return fmt.Errorf("break outside of loop")
+			return c.diag(node.Token, diag.E0308, "`break` outside of loop", "`break` is only valid in a loop")
 		}
 		pos := c.emit(code.OpJump, 9999)
 		loop := c.loops[len(c.loops)-1]
@@ -593,7 +633,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 
 	case *ast.ContinueStatement:
 		if len(c.loops) == 0 {
-			return fmt.Errorf("continue outside of loop")
+			return c.diag(node.Token, diag.E0309, "`continue` outside of loop", "`continue` is only valid in a loop")
 		}
 		pos := c.emit(code.OpJump, 9999)
 		loop := c.loops[len(c.loops)-1]
@@ -810,6 +850,7 @@ func NewWithState(s *SymbolTable, constants []object.Object) *Compiler {
 	compiler := NewWithDir(".")
 	compiler.symbolTable = s
 	compiler.constants = constants
+	compiler.sourcePath = "<repl>"
 
 	return compiler
 }
@@ -872,10 +913,10 @@ func (c *Compiler) compileEnvLiteral(node *ast.EnvLiteral) error {
 
 func (c *Compiler) compileExportStatement(node *ast.ExportStatement) error {
 	if !c.exportAllowed {
-		return fmt.Errorf("export is only legal at the top level of a file or env body")
+		return c.diag(node.Token, diag.E0310, "`export` is only legal at the top level of a file or env body", "`export` is not allowed here")
 	}
 	if c.symbolTable.Has(node.Name.Value) {
-		return fmt.Errorf("name %s already defined in this scope", node.Name.Value)
+		return c.diag(node.Name.Token, diag.E0311, fmt.Sprintf("name `%s` already defined in this scope", node.Name.Value), "already defined")
 	}
 
 	var symbol Symbol
@@ -905,16 +946,25 @@ func (c *Compiler) compileExportStatement(node *ast.ExportStatement) error {
 
 func (c *Compiler) compileImportStatement(node *ast.ImportStatement) error {
 	for _, pathLit := range node.Paths {
-		pageIndex, exports, err := c.loadImport(pathLit.Value)
+		pageIndex, exports, err := c.loadImport(pathLit)
 		if err != nil {
-			return err
+			inner := diag.FromError(err)
+			note := diag.New(
+				diag.E0315,
+				diag.CategoryCompile,
+				c.sourcePath,
+				node.Token,
+				fmt.Sprintf("imported file `%s` failed to compile", pathLit.Value),
+				"imported from here",
+			)
+			return diag.Errors(append(inner, note))
 		}
 
 		c.emit(code.OpImport, pageIndex)
 
 		for _, exp := range exports {
 			if c.symbolTable.Has(exp.Name) {
-				return fmt.Errorf("import collision: %s already defined in this scope", exp.Name)
+				return c.diag(pathLit.Token, diag.E0312, fmt.Sprintf("import collision: `%s` already defined in this scope", exp.Name), "name already defined")
 			}
 
 			var symbol Symbol
@@ -959,18 +1009,19 @@ func (c *Compiler) compileMemberAssignStatement(node *ast.MemberAssignStatement)
 	return nil
 }
 
-func (c *Compiler) loadImport(path string) (int, []Export, error) {
+func (c *Compiler) loadImport(pathLit *ast.StringLiteral) (int, []Export, error) {
+	path := pathLit.Value
 	resolved := path
 	if !filepath.IsAbs(resolved) {
 		resolved = filepath.Join(c.sourceDir, resolved)
 	}
 	abs, err := filepath.Abs(resolved)
 	if err != nil {
-		return 0, nil, fmt.Errorf("import %s: %w", path, err)
+		return 0, nil, c.diag(pathLit.Token, diag.E0314, fmt.Sprintf("cannot read imported file `%s`: %s", path, err), "import failed")
 	}
 
 	if c.loading[abs] {
-		return 0, nil, fmt.Errorf("circular import: %s", path)
+		return 0, nil, c.diag(pathLit.Token, diag.E0313, fmt.Sprintf("circular import: `%s`", path), "circular import")
 	}
 	if idx, ok := c.compiledPages[abs]; ok {
 		return idx, c.pages[idx].Exports, nil
@@ -978,12 +1029,13 @@ func (c *Compiler) loadImport(path string) (int, []Export, error) {
 
 	src, err := os.ReadFile(abs)
 	if err != nil {
-		return 0, nil, fmt.Errorf("import %s: %w", path, err)
+		return 0, nil, c.diag(pathLit.Token, diag.E0314, fmt.Sprintf("cannot read imported file `%s`: %s", path, err), "import failed")
 	}
+	c.SetSource(abs, string(src))
 
-	program, errs := parser.Parse(string(src))
+	program, errs := parser.ParseFile(abs, string(src))
 	if len(errs) > 0 {
-		return 0, nil, fmt.Errorf("import %s: %s", path, errs[0])
+		return 0, nil, diag.Errors(errs)
 	}
 
 	c.loading[abs] = true
@@ -1002,6 +1054,7 @@ func (c *Compiler) loadImport(path string) (int, []Export, error) {
 	c.exportAllowed = true
 	c.moduleExports = nil
 	c.sourceDir = filepath.Dir(abs)
+	c.sourcePath = abs
 	c.inEnv = false
 
 	err = c.Compile(program)
@@ -1020,7 +1073,7 @@ func (c *Compiler) loadImport(path string) (int, []Export, error) {
 	}
 	c.restore(saved)
 	if err != nil {
-		return 0, nil, fmt.Errorf("import %s: %w", path, err)
+		return 0, nil, err
 	}
 
 	idx := len(c.pages)

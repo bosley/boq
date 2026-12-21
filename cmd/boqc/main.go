@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/origin"
 	"github.com/bosley/boq/internal/repl"
 	"github.com/bosley/boq/internal/vm"
@@ -21,19 +22,19 @@ func main() {
 	args := flag.Args()
 	if len(args) == 0 {
 		if *compileOnly || *output != "" {
-			fail("compile requires a source file")
+			failDiag(diag.Driver(diag.E0002, "compile requires a source file"))
 		}
 		repl.Start(os.Stdin, os.Stdout)
 		return
 	}
 	if len(args) > 1 {
-		fail("expected a single source or bytecode file")
+		failDiag(diag.Driver(diag.E0003, "expected a single source or bytecode file"))
 	}
 
 	path := args[0]
 	if strings.HasSuffix(path, ".boqc") {
 		if *compileOnly || *output != "" {
-			fail("cannot compile a bytecode file")
+			failDiag(diag.Driver(diag.E0004, "cannot compile a bytecode file"))
 		}
 		runBytecodeFile(path)
 		return
@@ -43,7 +44,7 @@ func main() {
 	if *compileOnly {
 		outPath := bytecodeOutputPath(path, *output)
 		if err := bytecode.Save(outPath); err != nil {
-			fail("%s", err)
+			failDiag(diag.Driver(diag.E0006, err.Error()))
 		}
 		fmt.Println(outPath)
 		return
@@ -57,12 +58,12 @@ func compileSource(path string) compiler.Bytecode {
 	originator.Reset()
 
 	if !originator.Ready() {
-		fail("file not found: %s", path)
+		failDiag(diag.Driver(diag.E0001, "source file not found: "+path))
 	}
 
 	bytecode := originator.Bytecode()
 	if errs := originator.Errors(); len(errs) > 0 {
-		failErrors(errs)
+		failErrors(errs, originator.Sources())
 	}
 	return bytecode
 }
@@ -96,11 +97,13 @@ func bytecodeOutputPath(src, override string) string {
 	return filepath.Clean(src) + ".boqc"
 }
 
-func failErrors(errs []string) {
-	fmt.Fprintf(os.Stderr, "%d errors:\n", len(errs))
-	for _, err := range errs {
-		fmt.Fprintf(os.Stderr, "\t%s\n", err)
-	}
+func failErrors(errs []diag.Diagnostic, sources map[string]string) {
+	diag.Render(os.Stderr, errs, sources, diag.ColorEnabled(os.Stderr), true)
+	os.Exit(1)
+}
+
+func failDiag(d diag.Diagnostic) {
+	diag.Render(os.Stderr, []diag.Diagnostic{d}, nil, diag.ColorEnabled(os.Stderr), false)
 	os.Exit(1)
 }
 

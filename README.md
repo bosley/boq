@@ -184,6 +184,7 @@ Restart the editor after installing.
 - [examples/env.boq](examples/env.boq) builds an inline `env` and uses exported members
 - [examples/some_file.boq](examples/some_file.boq) exports a namespace for importers
 - [examples/some_other_file.boq](examples/some_other_file.boq) imports that file and calls a lifted export
+- [examples/errors/](examples/errors/) holds small programs that fail with numbered lex, parse, and compile diagnostics
 
 ## License
 

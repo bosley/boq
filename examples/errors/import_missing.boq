@@ -1,0 +1,2 @@
+// E0314: cannot read imported file
+import("no_such_module.boq");

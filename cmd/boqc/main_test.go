@@ -91,7 +91,7 @@ func TestCLIErrors(t *testing.T) {
 	if code == 0 {
 		t.Fatal("expected missing file to fail")
 	}
-	if !strings.Contains(stderr, "file not found") {
+	if !strings.Contains(stderr, "source file not found") {
 		t.Fatalf("missing file stderr = %q", stderr)
 	}
 
@@ -104,8 +104,11 @@ func TestCLIErrors(t *testing.T) {
 	if code == 0 {
 		t.Fatal("expected parse error to fail")
 	}
-	if !strings.Contains(stderr, "errors:") {
+	if !strings.Contains(stderr, "error[E") {
 		t.Fatalf("parse error stderr = %q", stderr)
+	}
+	if !strings.Contains(stderr, "^") {
+		t.Fatalf("parse error stderr missing caret: %q", stderr)
 	}
 
 	_, stderr, code = runBoqc(t, "one.boq", "two.boq")

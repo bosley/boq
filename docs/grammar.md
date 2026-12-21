@@ -47,7 +47,7 @@ flowchart TD
   forS --> expr
 ```
 
-`Parse` in [`parser/parser.go`](../parser/parser.go) returns a [`RootNode`](../ast/ast.go) plus a list of error strings. A non-empty error list still yields a partial tree.
+`Parse` in [`parser/parser.go`](../parser/parser.go) returns a [`RootNode`](../ast/ast.go) plus a list of numbered diagnostics. A non-empty error list still yields a partial tree. See [errors](errors.md).
 
 ## Tokens the grammar uses
 
@@ -842,8 +842,9 @@ These notes record what the current parser accepts and which nearby spellings fa
 | Assignment | Statement on a bare identifier. The infix table lists arithmetic, comparison, logical, call, and index operators |
 | `return` | Requires an expression |
 | `null` | Identifier; runtime `null` is a value described in [evaluator](evauator.md) |
-| Strings | Characters between quotes are kept as written, including backslashes. An unterminated string runs to end of input |
-| Comments | `//` and `/* */`; an unterminated `/*` currently ends at EOF |
+| Strings | Characters between quotes are kept as written, including backslashes. An unterminated string is `E0102` |
+| Comments | `//` and `/* */`; an unterminated `/*` is `E0103` |
+| Unclosed blocks | `if`, `func`, `for`, and `env` bodies must close with `}`; otherwise `E0208` |
 | Function parameters | Tests use identifiers; the parser currently copies the parameter token as-is |
 
 Related implementation pages: [lexing and parsing](lexing+parsing.md), [compiler and bytecode](compiler+bytecode.md), [evaluator](evauator.md), [virtual machine](virtual-machine.md), [docs/readme.md](readme.md).

@@ -175,7 +175,11 @@ func runFile(t *testing.T, path string) Result {
 	originator.Reset()
 	bytecode := originator.Bytecode()
 	if errs := originator.Errors(); len(errs) > 0 {
-		return Result{Err: strings.Join(errs, "\n")}
+		parts := make([]string, len(errs))
+		for i, err := range errs {
+			parts[i] = err.Error()
+		}
+		return Result{Err: strings.Join(parts, "\n")}
 	}
 
 	machine := vm.New(&bytecode)

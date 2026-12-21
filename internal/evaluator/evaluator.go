@@ -823,9 +823,9 @@ func loadImportedModule(path string, ctx *Context) (*object.Env, *object.Error) 
 		return nil, newError("import %s: %s", path, err.Error())
 	}
 
-	program, errs := parser.Parse(string(src))
+	program, errs := parser.ParseFile(abs, string(src))
 	if len(errs) > 0 {
-		return nil, newError("import %s: %s", path, errs[0])
+		return nil, newError("import %s: %s", path, errs[0].Error())
 	}
 
 	ctx.Loading[abs] = true

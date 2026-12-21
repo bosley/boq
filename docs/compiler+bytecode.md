@@ -150,16 +150,16 @@ flowchart TD
   kind -->|FunctionLiteral| scope["enterScope, compile body, OpClosure"]
 ```
 
-Unknown node types fall through the switch and `Compile` returns `nil`. The full opcode list is in [Opcodes](#opcodes). Compiler failures that the walk does report are plain `fmt.Errorf` strings:
+Unknown node types fall through the switch and `Compile` returns `nil`. The full opcode list is in [Opcodes](#opcodes). Compiler failures are numbered diagnostics with a source span. The catalog lives in [errors](errors.md).
 
-| Condition | Error text |
-|-----------|------------|
-| Unknown infix / prefix / postfix operator | `unknown operator …` |
-| Name missing from the symbol table | `undefined variable …` |
-| Assign or postfix on `const` | `cannot assign to const …` |
-| Assign to a builtin | `cannot assign to builtin …` |
-| Assign to a named function’s own name | `cannot assign to function name …` |
-| `break` / `continue` with an empty loop stack | `break outside of loop` / `continue outside of loop` |
+| Condition | Code |
+|-----------|------|
+| Unknown infix / prefix / postfix operator | `E0306` |
+| Name missing from the symbol table | `E0301` |
+| Assign or postfix on `const` | `E0302` |
+| Assign to a builtin | `E0303` |
+| Assign to a named function’s own name | `E0304` |
+| `break` / `continue` with an empty loop stack | `E0308` / `E0309` |
 
 Entering a function pushes a new `CompilationScope` and a nested symbol table, and parks the current loop stack on `savedLoops`. That is why `break` inside a nested function is a compile error even when the function sits inside a loop.
 
@@ -492,7 +492,7 @@ The pool is `[]object.Object` shared by the main chunk and every nested function
 
 ### Line info
 
-Emitted bytecode stores opcodes and operands. Instruction dumps label each instruction with its byte offset (`0000`, `0003`, …). Source line numbers live on lexer tokens and appear in parser errors. The compiler’s own error strings omit line numbers.
+Emitted bytecode stores opcodes and operands. Instruction dumps label each instruction with its byte offset (`0000`, `0003`, …). Source spans live on lexer tokens. Compile diagnostics use those spans; bytecode itself does not store a source map.
 
 ### `Bytecode` and `.boqc` files
 
@@ -676,5 +676,6 @@ Keys compile in `String()` order, so the pool is `"a"`, `1`, `"b"`, `2`, then `O
 | [`internal/code/code_test.go`](../internal/code/code_test.go) | Encoding and `Instructions.String` |
 | [`internal/langtest/`](../internal/langtest/examples_test.go) | Example programs and `.boqc` round trip of a multi-file import |
 | [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI compile, `-c` / `-o`, load `.boqc`, missing file, parse error |
+| [`docs/errors.md`](errors.md) | Numbered compile diagnostics |
 
 Execution of these opcodes, stack frames, cells, and truthiness rules is documented in [virtual machine](virtual-machine.md).

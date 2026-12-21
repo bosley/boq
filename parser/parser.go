@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/bosley/boq/ast"
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/token"
 )
@@ -56,8 +57,9 @@ type (
 // Parser holds a Lexer, its errors, the currentToken, peekToken (next token), and
 // prevToken (used for ++ and --), as well as the prefix/infix/postfix functions
 type Parser struct {
-	lexer  *lexer.Lexer
-	errors []string
+	lexer    *lexer.Lexer
+	errors   []diag.Diagnostic
+	filename string
 
 	currentToken token.Token
 	peekToken    token.Token
@@ -70,8 +72,13 @@ type Parser struct {
 
 // Parse lexes and parses Boq source. The returned AST may be partial when
 // the error list is non-empty.
-func Parse(input string) (*ast.RootNode, []string) {
-	p := New(lexer.New(input))
+func Parse(input string) (*ast.RootNode, []diag.Diagnostic) {
+	return ParseFile("<input>", input)
+}
+
+// ParseFile lexes and parses Boq source tagged with filename.
+func ParseFile(filename, input string) (*ast.RootNode, []diag.Diagnostic) {
+	p := New(lexer.NewFile(filename, input))
 	return p.ParseProgram(), p.Errors()
 }
 
@@ -80,7 +87,8 @@ func Parse(input string) (*ast.RootNode, []string) {
 func New(l *lexer.Lexer) *Parser {
 	p := &Parser{
 		lexer:             l,
-		errors:            []string{},
+		errors:            []diag.Diagnostic{},
+		filename:          l.Filename(),
 		prefixParseFuncs:  make(map[token.Type]prefixParseFunc),
 		infixParseFuncs:   make(map[token.Type]infixParseFunc),
 		postfixParseFuncs: make(map[token.Type]postfixParseFunc),
@@ -138,6 +146,10 @@ func (p *Parser) ParseProgram() *ast.RootNode {
 	rootNode.Statements = []ast.Statement{}
 
 	for !p.currentTokenTypeIs(token.EOF) {
+		if p.currentTokenTypeIs(token.Illegal) {
+			p.nextToken()
+			continue
+		}
 		stmt := p.parseStatement()
 		if stmt != nil {
 			rootNode.Statements = append(rootNode.Statements, stmt)
@@ -150,6 +162,9 @@ func (p *Parser) ParseProgram() *ast.RootNode {
 
 func (p *Parser) parseStatement() ast.Statement {
 	switch p.currentToken.Type {
+	case token.Semicolon:
+		p.errorAt(p.currentToken, diag.E0209, "unexpected token `;`", "unexpected `;`")
+		return nil
 	case token.Let:
 		return p.parseLetStatement()
 	case token.Const:
@@ -193,18 +208,107 @@ func (p *Parser) nextToken() {
 	p.prevToken = p.currentToken
 	p.currentToken = p.peekToken
 	p.peekToken = p.lexer.NextToken()
+	p.skipIllegal()
+}
+
+func (p *Parser) skipIllegal() {
+	for p.currentTokenTypeIs(token.Illegal) {
+		p.currentToken = p.peekToken
+		p.peekToken = p.lexer.NextToken()
+		if p.currentTokenTypeIs(token.EOF) {
+			break
+		}
+	}
+	for p.peekTokenTypeIs(token.Illegal) {
+		p.peekToken = p.lexer.NextToken()
+	}
 }
 
 // Errors is simply a helper function that returns the parser's errors
-func (p *Parser) Errors() []string {
-	return p.errors
+func (p *Parser) Errors() []diag.Diagnostic {
+	out := append([]diag.Diagnostic{}, p.lexer.Errors()...)
+	out = append(out, p.errors...)
+	return out
 }
 
 func (p *Parser) peekError(t token.Type) {
-	msg := fmt.Sprintf(
-		"Line: %d: Expected next token to be %s, got: %s instead", p.currentToken.Line, t, p.peekToken.Type,
+	if p.peekTokenTypeIs(token.EOF) && isCloser(t) {
+		p.unclosedError(t, p.peekToken)
+		return
+	}
+	p.errorAt(
+		p.peekToken,
+		diag.E0201,
+		fmt.Sprintf("expected %s, got %s", tokenName(t), tokenName(p.peekToken.Type)),
+		fmt.Sprintf("expected %s", tokenName(t)),
 	)
-	p.errors = append(p.errors, msg)
+}
+
+func (p *Parser) errorAt(tok token.Token, code diag.Code, message, label string) {
+	p.errors = append(p.errors, diag.New(code, diag.CategoryParse, p.filename, tok, message, label))
+}
+
+func (p *Parser) unclosedError(closer token.Type, tok token.Token) {
+	p.errorAt(
+		tok,
+		diag.E0208,
+		fmt.Sprintf("unclosed delimiter, expected %s", tokenName(closer)),
+		fmt.Sprintf("expected %s", tokenName(closer)),
+	)
+}
+
+func isCloser(t token.Type) bool {
+	return t == token.RightParen || t == token.RightBrace || t == token.RightBracket
+}
+
+func tokenName(t token.Type) string {
+	switch t {
+	case token.Identifier:
+		return "identifier"
+	case token.Integer:
+		return "integer"
+	case token.Float:
+		return "float"
+	case token.String:
+		return "string"
+	case token.Illegal:
+		return "unexpected character"
+	case token.EOF:
+		return "end of file"
+	case token.Function:
+		return "`func`"
+	case token.Let:
+		return "`let`"
+	case token.Const:
+		return "`const`"
+	case token.True:
+		return "`true`"
+	case token.False:
+		return "`false`"
+	case token.If:
+		return "`if`"
+	case token.Else:
+		return "`else`"
+	case token.Return:
+		return "`return`"
+	case token.For:
+		return "`for`"
+	case token.Break:
+		return "`break`"
+	case token.Continue:
+		return "`continue`"
+	case token.Env:
+		return "`env`"
+	case token.Export:
+		return "`export`"
+	case token.Import:
+		return "`import`"
+	default:
+		if t == "" {
+			return "end of file"
+		}
+		return fmt.Sprintf("`%s`", t)
+	}
 }
 
 func (p *Parser) currentTokenTypeIs(t token.Type) bool {
@@ -375,8 +479,12 @@ func (p *Parser) parseForStatement() *ast.ForStatement {
 	case p.currentTokenTypeIs(token.Identifier) && p.peekTokenTypeIs(token.Equal):
 		stmt.Init = p.parseAssignStatement()
 	default:
-		msg := fmt.Sprintf("Line %d: Expected for-loop initializer to be a let binding or assignment, got: %s", p.currentToken.Line, p.currentToken.Type)
-		p.errors = append(p.errors, msg)
+		p.errorAt(
+			p.currentToken,
+			diag.E0205,
+			fmt.Sprintf("expected for-loop initializer to be a let binding or assignment, got %s", tokenName(p.currentToken.Type)),
+			"expected `let` or assignment",
+		)
 		return nil
 	}
 
@@ -431,8 +539,7 @@ func (p *Parser) parseExprStatement() ast.Statement {
 	if p.peekTokenTypeIs(token.Equal) {
 		member, ok := expr.(*ast.MemberExpression)
 		if !ok {
-			msg := fmt.Sprintf("Line %d: Invalid assignment target", stmtToken.Line)
-			p.errors = append(p.errors, msg)
+			p.errorAt(stmtToken, diag.E0206, "invalid assignment target", "cannot assign here")
 			return nil
 		}
 
@@ -505,8 +612,7 @@ func (p *Parser) parseImportStatement() *ast.ImportStatement {
 	}
 
 	if p.peekTokenTypeIs(token.RightParen) {
-		msg := fmt.Sprintf("Line %d: import requires at least one string literal path", p.currentToken.Line)
-		p.errors = append(p.errors, msg)
+		p.errorAt(p.currentToken, diag.E0207, "import requires at least one string literal path", "expected a path")
 		return nil
 	}
 
@@ -584,11 +690,22 @@ func (p *Parser) parseExpr(precedence int) ast.Expression {
 	for !p.peekTokenTypeIs(token.Semicolon) && precedence < p.peekTokenPrecedence() {
 		infix := p.infixParseFuncs[p.peekToken.Type]
 		if infix == nil {
-			return leftExpr
+			break
 		}
 
 		p.nextToken()
 		leftExpr = infix(leftExpr)
+	}
+
+	if p.peekTokenTypeIs(token.PlusPlus) || p.peekTokenTypeIs(token.MinusMinus) {
+		p.nextToken()
+		p.errorAt(
+			p.currentToken,
+			diag.E0211,
+			"postfix ++ and -- require an identifier",
+			"++/-- needs a name",
+		)
+		return nil
 	}
 
 	return leftExpr
@@ -599,8 +716,12 @@ func (p *Parser) parseIntegerLiteral() ast.Expression {
 
 	value, err := strconv.ParseInt(p.currentToken.Literal, 0, 64)
 	if err != nil {
-		msg := fmt.Sprintf("Line %d: Could not parse %q as integer", p.currentToken.Line, p.currentToken.Literal)
-		p.errors = append(p.errors, msg)
+		p.errorAt(
+			p.currentToken,
+			diag.E0203,
+			fmt.Sprintf("could not parse %q as integer", p.currentToken.Literal),
+			"invalid integer",
+		)
 		return nil
 	}
 
@@ -614,8 +735,12 @@ func (p *Parser) parseFloatLiteral() ast.Expression {
 
 	value, err := strconv.ParseFloat(p.currentToken.Literal, 64)
 	if err != nil {
-		msg := fmt.Sprintf("Line %d: Could not parse %q as float", p.currentToken.Line, p.currentToken.Literal)
-		p.errors = append(p.errors, msg)
+		p.errorAt(
+			p.currentToken,
+			diag.E0204,
+			fmt.Sprintf("could not parse %q as float", p.currentToken.Literal),
+			"invalid float",
+		)
 		return nil
 	}
 
@@ -650,11 +775,19 @@ func (p *Parser) parseBlockStatement() *ast.BlockStatement {
 	p.nextToken()
 
 	for !p.currentTokenTypeIs(token.RightBrace) && !p.currentTokenTypeIs(token.EOF) {
+		if p.currentTokenTypeIs(token.Illegal) {
+			p.nextToken()
+			continue
+		}
 		stmt := p.parseStatement()
 		if stmt != nil {
 			block.Statements = append(block.Statements, stmt)
 		}
 		p.nextToken()
+	}
+
+	if p.currentTokenTypeIs(token.EOF) {
+		p.unclosedError(token.RightBrace, block.Token)
 	}
 
 	return block
@@ -682,6 +815,11 @@ func (p *Parser) parseIfExpression() ast.Expression {
 
 	if p.peekTokenTypeIs(token.Else) {
 		p.nextToken()
+
+		if p.peekTokenTypeIs(token.If) {
+			p.errorAt(p.peekToken, diag.E0209, "`else if` is not supported; use `else { if ... }`", "unexpected `if`")
+			return nil
+		}
 
 		if !p.expectPeekType(token.LeftBrace) {
 			return nil
@@ -766,6 +904,10 @@ func (p *Parser) parseHashLiteral() ast.Expression {
 	}
 
 	for !p.peekTokenTypeIs(token.RightBrace) {
+		if p.peekTokenTypeIs(token.EOF) {
+			p.unclosedError(token.RightBrace, hash.Token)
+			return nil
+		}
 		p.nextToken()
 		key := p.parseExpr(Lowest)
 
@@ -815,6 +957,11 @@ func (p *Parser) parseCallArguments() []ast.Expression {
 
 	for p.peekTokenTypeIs(token.Comma) {
 		p.nextToken()
+		if p.peekTokenTypeIs(token.RightParen) {
+			p.errorAt(p.currentToken, diag.E0209, "unexpected trailing comma", "remove this comma")
+			p.nextToken()
+			return args
+		}
 		p.nextToken()
 		args = append(args, p.parseExpr(Lowest))
 	}
@@ -849,6 +996,11 @@ func (p *Parser) parseExprList(end token.Type) []ast.Expression {
 
 	for p.peekTokenTypeIs(token.Comma) {
 		p.nextToken()
+		if p.peekTokenTypeIs(end) {
+			p.errorAt(p.currentToken, diag.E0209, "unexpected trailing comma", "remove this comma")
+			p.nextToken()
+			return list
+		}
 		p.nextToken()
 		list = append(list, p.parseExpr(Lowest))
 	}
@@ -906,6 +1058,12 @@ func (p *Parser) registerPostfix(tokenType token.Type, fn postfixParseFunc) {
 }
 
 func (p *Parser) noPrefixParseFuncError(t token.Type) {
-	msg := fmt.Sprintf("Line %d: No prefix parse function for %s found", p.currentToken.Line, t)
-	p.errors = append(p.errors, msg)
+	switch t {
+	case token.Illegal:
+		return
+	case token.Import:
+		p.errorAt(p.currentToken, diag.E0210, "`import` is a statement, not an expression", "import cannot be used here")
+	default:
+		p.errorAt(p.currentToken, diag.E0202, "expected expression", "expected an expression")
+	}
 }

@@ -56,7 +56,7 @@ flowchart LR
 
 | Stage | Package | Input | Output |
 |-------|---------|-------|--------|
-| Lex | [`lexer`](../lexer/lexer.go), [`token`](../token/token.go) | source text | tokens with 1-based line numbers |
+| Lex | [`lexer`](../lexer/lexer.go), [`token`](../token/token.go) | source text | tokens with 1-based line and column |
 | Parse | [`parser`](../parser/parser.go), [`ast`](../ast/ast.go) | tokens | [`ast.RootNode`](../ast/ast.go) |
 | Compile | [`internal/compiler`](../internal/compiler/compiler.go), [`internal/code`](../internal/code/code.go) | AST | [`compiler.Bytecode`](../internal/compiler/bytecode.go) |
 | Persist | [`Bytecode.Save` / `Load`](../internal/compiler/bytecode.go) | bytecode | `.boqc` file via `encoding/gob` |
@@ -128,6 +128,7 @@ flowchart TB
 | [This map](readme.md) | Pipeline, packages, layout, build, and reading order | [Pipeline](#pipeline), [Packages and objects](#packages-and-objects) |
 | [Grammar](grammar.md) | Language rules the parser implements | [Operator precedence](grammar.md#operator-precedence), [Productions](grammar.md#productions), [AST node types](grammar.md#ast-node-types) |
 | [Lexing and parsing](lexing+parsing.md) | Lexer, tokens, Pratt parser, and AST types | [Lexer state machine](lexing+parsing.md#lexer-state-machine), [Token table](lexing+parsing.md#token-table), [Parser algorithm](lexing+parsing.md#parser-algorithm) |
+| [Errors](errors.md) | Numbered lex, parse, and compile diagnostics | [Display](errors.md#display), [Catalog](errors.md#catalog), [Cutoff](errors.md#cutoff) |
 | [Compiler and bytecode](compiler+bytecode.md) | AST walk, symbol table, opcodes, and `.boqc` files | [Object model](compiler+bytecode.md#object-model), [Opcodes](compiler+bytecode.md#opcodes), [Functions and closures](compiler+bytecode.md#functions-and-closures) |
 | [Virtual machine](virtual-machine.md) | Stack, frames, globals, closures, and the fetch-decode-execute loop | [Fetch, decode, execute](virtual-machine.md#fetch-decode-execute), [Opcode stack effects](virtual-machine.md#opcode-stack-effects), [Calls and closures](virtual-machine.md#calls-and-closures) |
 | [Evaluator](evauator.md) | Tree-walking `Eval`, environments, and builtins | [Eval loop](evauator.md#eval-loop), [Object model](evauator.md#object-model), [Compiler and VM](evauator.md#compiler-and-vm) |
@@ -152,6 +153,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`internal/vm/`](../internal/vm/vm.go) | Bytecode VM and call frames |
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
+| [`internal/diag/`](../internal/diag/diag.go) | Numbered diagnostics and rustc-style rendering |
 | [`examples/`](../examples/program.boq) | Sample `.boq` programs |
 | [`internal/langtest/`](../internal/langtest/corpus_test.go) | Shared language corpus, example golden runs, bytecode round trip |
 | [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
@@ -210,7 +212,7 @@ go run ./cmd/benchmark -engine eval
 | [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI and REPL. File runs go through `origin.FromFile` and `vm.New`. Bytecode files use `Bytecode.Load`. |
 | [`internal/repl.Start`](../internal/repl/repl.go) | Interactive loop. Each line uses `origin.FromLine`, then compile and `vm.NewWithGlobalsState`. |
 | [`origin.Originator`](../internal/origin/origin.go) | Shared parse/compile API: `Ast()`, `Bytecode()`, `Errors()`, `Ready()`, `Reset()`. |
-| [`parser.Parse`](../parser/parser.go) | Lex and parse a string to `*ast.RootNode` plus error strings. |
+| [`parser.Parse`](../parser/parser.go) | Lex and parse a string to `*ast.RootNode` plus numbered diagnostics. |
 | [`compiler.Compiler.Compile`](../internal/compiler/compiler.go) | Walk an AST and emit bytecode. |
 | [`vm.VM.Run`](../internal/vm/vm.go) | Execute bytecode. |
 | [`evaluator.Eval`](../internal/evaluator/evaluator.go) | Walk an AST in an `object.Environment`. |
@@ -221,9 +223,10 @@ go run ./cmd/benchmark -engine eval
 1. This map, then the [root README](../README.md) for the language surface.
 2. [Grammar](grammar.md) for the rules the parser accepts, starting at [program structure](grammar.md#program-structure).
 3. [Lexing and parsing](lexing+parsing.md) for tokens and AST types, starting at [pipeline](lexing+parsing.md#pipeline).
-4. [Compiler and bytecode](compiler+bytecode.md) for opcodes and `.boqc` files, starting at [where compilation sits](compiler+bytecode.md#where-compilation-sits).
-5. [Virtual machine](virtual-machine.md) for how the default engine runs those instructions, starting at [stack machine](virtual-machine.md#stack-machine).
-6. [Evaluator](evauator.md) for the tree-walking engine, starting at [role in the pipeline](evauator.md#role-in-the-pipeline).
-7. [TODO](TODO.md) for the documentation checklist.
+4. [Errors](errors.md) for numbered diagnostics, starting at [display](errors.md#display).
+5. [Compiler and bytecode](compiler+bytecode.md) for opcodes and `.boqc` files, starting at [where compilation sits](compiler+bytecode.md#where-compilation-sits).
+6. [Virtual machine](virtual-machine.md) for how the default engine runs those instructions, starting at [stack machine](virtual-machine.md#stack-machine).
+7. [Evaluator](evauator.md) for the tree-walking engine, starting at [role in the pipeline](evauator.md#role-in-the-pipeline).
+8. [TODO](TODO.md) for the documentation checklist.
 
 To follow a file run in code: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) → [`parser.Parse`](../parser/parser.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go).

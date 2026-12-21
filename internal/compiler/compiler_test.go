@@ -6,6 +6,7 @@ import (
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/parser"
@@ -514,6 +515,13 @@ func TestAssignUndefinedVariable(t *testing.T) {
 	err := compiler.Compile(program)
 	if err == nil {
 		t.Fatal("expected compiler error for assignment to undefined variable")
+	}
+	diags := diag.FromError(err)
+	if !diag.HasCode(diags, diag.E0301) {
+		t.Fatalf("expected E0301, got %v", diags)
+	}
+	if diags[0].Span.Line == 0 || diags[0].Span.Column == 0 {
+		t.Fatalf("expected span on undefined variable, got %+v", diags[0].Span)
 	}
 }
 

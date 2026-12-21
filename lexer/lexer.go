@@ -2,6 +2,9 @@
 package lexer
 
 import (
+	"fmt"
+
+	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/token"
 )
 
@@ -12,16 +15,42 @@ type Lexer struct {
 	position     int  // current position in input (points to current char)
 	readPosition int  // current reading position in input (after current char)
 	line         int  // line number for better error reporting, etc
+	column       int  // 1-based column of char
+	filename     string
+	errors       []diag.Diagnostic
 }
 
 // New creates and returns a pointer to the Lexer
 func New(input string) *Lexer {
-	l := &Lexer{input: []rune(input), line: 1}
+	return NewFile("<input>", input)
+}
+
+// NewFile creates a lexer that tags diagnostics with filename.
+func NewFile(filename, input string) *Lexer {
+	if filename == "" {
+		filename = "<input>"
+	}
+	l := &Lexer{input: []rune(input), line: 1, column: 0, filename: filename}
 	l.readChar()
 	return l
 }
 
+// Errors returns lex diagnostics recorded so far.
+func (l *Lexer) Errors() []diag.Diagnostic {
+	return append([]diag.Diagnostic(nil), l.errors...)
+}
+
+// Filename is the source name used in diagnostics.
+func (l *Lexer) Filename() string {
+	return l.filename
+}
+
 func (l *Lexer) readChar() {
+	if l.char == '\n' {
+		l.line++
+		l.column = 0
+	}
+
 	if l.readPosition >= len(l.input) {
 		// End of input (haven't read anything yet or EOF)
 		// 0 is ASCII code for "NUL" character
@@ -32,24 +61,48 @@ func (l *Lexer) readChar() {
 
 	l.position = l.readPosition
 	l.readPosition++
+	if l.char != 0 {
+		l.column++
+	}
 }
 
-func (l *Lexer) readString() string {
+func (l *Lexer) readString() (string, bool) {
 	position := l.position + 1
 	for {
 		l.readChar()
-		if l.char == '"' || l.char == 0 {
-			break
+		if l.char == '"' {
+			return string(l.input[position:l.position]), true
+		}
+		if l.char == 0 {
+			return string(l.input[position:l.position]), false
 		}
 	}
-	return string(l.input[position:l.position])
 }
 
-func newToken(tokenType token.Type, line int, char ...rune) token.Token {
+func newToken(tokenType token.Type, line, column int, char ...rune) token.Token {
+	literal := string(char)
 	return token.Token{
 		Type:    tokenType,
-		Literal: string(char),
+		Literal: literal,
 		Line:    line,
+		Column:  column,
+		Length:  len(char),
+	}
+}
+
+func spannedToken(tokenType token.Type, literal string, line, column, length int) token.Token {
+	if length <= 0 {
+		length = len([]rune(literal))
+	}
+	if length <= 0 {
+		length = 1
+	}
+	return token.Token{
+		Type:    tokenType,
+		Literal: literal,
+		Line:    line,
+		Column:  column,
+		Length:  length,
 	}
 }
 
@@ -105,9 +158,6 @@ func (l *Lexer) readNumber() (token.Type, string) {
 
 func (l *Lexer) skipWhitespace() {
 	for l.char == ' ' || l.char == '\t' || l.char == '\n' || l.char == '\r' {
-		if l.char == '\n' {
-			l.line++
-		}
 		l.readChar()
 	}
 }
@@ -119,27 +169,26 @@ func (l *Lexer) skipSingleLineComment() {
 	l.skipWhitespace()
 }
 
-func (l *Lexer) skipMultiLineComment() {
-	endFound := false
+func (l *Lexer) skipMultiLineComment() bool {
+	closed := false
 
-	for !endFound {
+	for {
 		if l.char == 0 {
-			endFound = true
-		}
-
-		if l.char == '\n' {
-			l.line++
+			return false
 		}
 
 		if l.char == '*' && l.peek() == '/' {
-			endFound = true
+			closed = true
 			l.readChar()
+			l.readChar()
+			break
 		}
 
 		l.readChar()
 	}
 
 	l.skipWhitespace()
+	return closed
 }
 
 func (l *Lexer) peek() rune {
@@ -149,6 +198,22 @@ func (l *Lexer) peek() rune {
 	return l.input[l.readPosition]
 }
 
+func (l *Lexer) record(code diag.Code, line, column, length int, message, label string) {
+	l.errors = append(l.errors, diag.Lex(code, l.filename, line, column, length, message, label))
+}
+
+func (l *Lexer) illegal(line, column int, literal string) token.Token {
+	l.record(
+		diag.E0101,
+		line,
+		column,
+		len([]rune(literal)),
+		fmt.Sprintf("unexpected character %q", literal),
+		"unexpected character",
+	)
+	return spannedToken(token.Illegal, literal, line, column, len([]rune(literal)))
+}
+
 // NextToken switches through the lexer's current char and creates a new token.
 // It then it calls readChar() to advance the lexer and it returns the token
 func (l *Lexer) NextToken() token.Token {
@@ -156,148 +221,138 @@ func (l *Lexer) NextToken() token.Token {
 
 	l.skipWhitespace()
 
+	line := l.line
+	column := l.column
+
 	switch l.char {
 	case '=':
 		if l.peek() == '=' {
 			ch := l.char
 			l.readChar()
 			literal := string(ch) + string(l.char)
-			t = token.Token{
-				Type:    token.EqualEqual,
-				Literal: literal,
-				Line:    l.line,
-			}
+			t = spannedToken(token.EqualEqual, literal, line, column, 2)
 		} else {
-			t = newToken(token.Equal, l.line, l.char)
+			t = newToken(token.Equal, line, column, l.char)
 		}
 	case '+':
 		if l.peek() == '+' {
 			ch := l.char
 			l.readChar()
-			t = token.Token{
-				Type:    token.PlusPlus,
-				Literal: string(ch) + string(l.char),
-				Line:    l.line,
-			}
+			t = spannedToken(token.PlusPlus, string(ch)+string(l.char), line, column, 2)
 		} else {
-			t = newToken(token.Plus, l.line, l.char)
+			t = newToken(token.Plus, line, column, l.char)
 		}
 	case '-':
 		if l.peek() == '-' {
 			ch := l.char
 			l.readChar()
-			t = token.Token{
-				Type:    token.MinusMinus,
-				Literal: string(ch) + string(l.char),
-				Line:    l.line,
-			}
+			t = spannedToken(token.MinusMinus, string(ch)+string(l.char), line, column, 2)
 		} else {
-			t = newToken(token.Minus, l.line, l.char)
+			t = newToken(token.Minus, line, column, l.char)
 		}
 	case '!':
 		if l.peek() == '=' {
 			ch := l.char
 			l.readChar()
 			literal := string(ch) + string(l.char)
-			t = token.Token{
-				Type:    token.BangEqual,
-				Literal: literal,
-				Line:    l.line,
-			}
+			t = spannedToken(token.BangEqual, literal, line, column, 2)
 		} else {
-			t = newToken(token.Bang, l.line, l.char)
+			t = newToken(token.Bang, line, column, l.char)
 		}
 	case '*':
-		t = newToken(token.Star, l.line, l.char)
+		t = newToken(token.Star, line, column, l.char)
 	case '/':
 		if l.peek() == '/' {
 			l.skipSingleLineComment()
 			return l.NextToken()
 		}
 		if l.peek() == '*' {
-			l.skipMultiLineComment()
+			closed := l.skipMultiLineComment()
+			if !closed {
+				l.record(diag.E0103, line, column, 2, "unterminated block comment", "comment starts here")
+			}
 			return l.NextToken()
 		}
-		t = newToken(token.Slash, l.line, l.char)
+		t = newToken(token.Slash, line, column, l.char)
 	case '%':
-		t = newToken(token.Mod, l.line, l.char)
+		t = newToken(token.Mod, line, column, l.char)
 	case '<':
 		if l.peek() == '=' {
 			ch := l.char
 			l.readChar()
-			t = newToken(token.LessEqual, l.line, ch, l.char)
+			t = newToken(token.LessEqual, line, column, ch, l.char)
 		} else {
-			t = newToken(token.Less, l.line, l.char)
+			t = newToken(token.Less, line, column, l.char)
 		}
 	case '>':
 		if l.peek() == '=' {
 			ch := l.char
 			l.readChar()
-			t = newToken(token.GreaterEqual, l.line, ch, l.char)
+			t = newToken(token.GreaterEqual, line, column, ch, l.char)
 		} else {
-			t = newToken(token.Greater, l.line, l.char)
+			t = newToken(token.Greater, line, column, l.char)
 		}
 	case '&':
 		if l.peek() == '&' {
 			ch := l.char
 			l.readChar()
-			t = newToken(token.And, l.line, ch, l.char)
+			t = newToken(token.And, line, column, ch, l.char)
 		} else {
-			t = newToken(token.Illegal, l.line, l.char)
+			t = l.illegal(line, column, string(l.char))
 		}
 	case '|':
 		if l.peek() == '|' {
 			ch := l.char
 			l.readChar()
-			t = newToken(token.Or, l.line, ch, l.char)
+			t = newToken(token.Or, line, column, ch, l.char)
 		} else {
-			t = newToken(token.Illegal, l.line, l.char)
+			t = l.illegal(line, column, string(l.char))
 		}
 	case ',':
-		t = newToken(token.Comma, l.line, l.char)
+		t = newToken(token.Comma, line, column, l.char)
 	case ':':
-		t = newToken(token.Colon, l.line, l.char)
+		t = newToken(token.Colon, line, column, l.char)
 	case ';':
-		t = newToken(token.Semicolon, l.line, l.char)
+		t = newToken(token.Semicolon, line, column, l.char)
 	case '(':
-		t = newToken(token.LeftParen, l.line, l.char)
+		t = newToken(token.LeftParen, line, column, l.char)
 	case ')':
-		t = newToken(token.RightParen, l.line, l.char)
+		t = newToken(token.RightParen, line, column, l.char)
 	case '{':
-		t = newToken(token.LeftBrace, l.line, l.char)
+		t = newToken(token.LeftBrace, line, column, l.char)
 	case '}':
-		t = newToken(token.RightBrace, l.line, l.char)
+		t = newToken(token.RightBrace, line, column, l.char)
 	case '[':
-		t = newToken(token.LeftBracket, l.line, l.char)
+		t = newToken(token.LeftBracket, line, column, l.char)
 	case ']':
-		t = newToken(token.RightBracket, l.line, l.char)
+		t = newToken(token.RightBracket, line, column, l.char)
 	case '.':
 		if isInteger(l.peek()) {
 			t.Type, t.Literal = l.readNumber()
-			t.Line = l.line
-			return t
+			return spannedToken(t.Type, t.Literal, line, column, len([]rune(t.Literal)))
 		}
-		t = newToken(token.Period, l.line, l.char)
+		t = newToken(token.Period, line, column, l.char)
 	case '"':
-		t.Type = token.String
-		t.Literal = l.readString()
-		t.Line = l.line
+		literal, closed := l.readString()
+		length := len([]rune(literal)) + 1
+		if closed {
+			length++
+		} else {
+			l.record(diag.E0102, line, column, length, "unterminated string", "string starts here")
+		}
+		t = spannedToken(token.String, literal, line, column, length)
 	case 0:
-		t.Literal = ""
-		t.Type = token.EOF
-		t.Line = l.line
+		t = spannedToken(token.EOF, "", line, column, 1)
+		return t
 	default:
 		if isLetter(l.char) {
-			t.Literal = l.readIdentifier()
-			t.Type = token.LookupIdentifier(t.Literal)
-			t.Line = l.line
-			return t
+			literal := l.readIdentifier()
+			return spannedToken(token.LookupIdentifier(literal), literal, line, column, len([]rune(literal)))
 		} else if isInteger(l.char) || (l.char == '.' && isInteger(l.peek())) {
-			t.Type, t.Literal = l.readNumber()
-			t.Line = l.line
-			return t
+			tokType, literal := l.readNumber()
+			return spannedToken(tokType, literal, line, column, len([]rune(literal)))
 		} else {
-			t = newToken(token.Illegal, l.line, l.char)
+			t = l.illegal(line, column, string(l.char))
 		}
 	}
 

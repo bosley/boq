@@ -36,7 +36,7 @@ func RunVM(t *testing.T, source, dir string) Result {
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
-		return Result{Err: errs[0]}
+		return Result{Err: errs[0].Error()}
 	}
 
 	comp := compiler.NewWithDir(dir)
@@ -61,7 +61,7 @@ func RunEval(t *testing.T, source, dir string) Result {
 
 	program, errs := parser.Parse(source)
 	if len(errs) > 0 {
-		return Result{Err: errs[0]}
+		return Result{Err: errs[0].Error()}
 	}
 
 	var evaluated object.Object

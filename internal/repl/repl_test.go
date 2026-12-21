@@ -21,7 +21,7 @@ func TestREPLPersistsBindingsAndRecoversFromParseError(t *testing.T) {
 	if !strings.Contains(got, "1\n") {
 		t.Fatalf("expected first line to print 1, got %q", got)
 	}
-	if !strings.Contains(got, "Parse errors:") {
+	if !strings.Contains(got, "error[E") {
 		t.Fatalf("expected parse error output, got %q", got)
 	}
 	if !strings.Contains(got, "3\n") {

@@ -1,0 +1,4 @@
+// E0302: cannot assign to const
+const limit = 3;
+limit = 4;
+print(limit);
