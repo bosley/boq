@@ -105,7 +105,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0313` | Circular import |
 | `E0314` | Cannot read imported file |
 | `E0315` | Imported file failed to compile |
-| `E0316` | Directive outside an entry file |
+| `E0316` | Directive outside an entry file, or a duplicate `library` / `app` / `version` / `author` |
 | `E0317` | Missing required library or app metadata |
 | `E0318` | Library has no exports |
 | `E0319` | Unknown library import; the build was not given that library |

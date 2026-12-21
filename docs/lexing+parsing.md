@@ -66,7 +66,7 @@ sequenceDiagram
   Parse-->>Caller: RootNode, diagnostics
 ```
 
-The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFile`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Both call `parser.Parse`.
+The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFileWithLibraries`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Directory builds parse `lib.boq` or `app.boq` through [`internal/build`](../internal/build/build.go). Both call `parser.Parse`.
 
 ## Object interplay
 
@@ -404,6 +404,10 @@ sequenceDiagram
 | `EXPORT` | next is identifier or `const` | `parseExportStatement` | `ExportStatement` |
 | `IMPORT` | next must be `(` | `parseImportStatement` | `ImportStatement` |
 | `EXTERN` | next must be identifier | `parseExternStatement` | `ExternStatement` |
+| `LIBRARY` | next must be a string | `parseLibraryStatement` | `LibraryStatement` |
+| `APP` | next must be a string | `parseAppStatement` | `AppStatement` |
+| `VERSION` | next must be a string | `parseVersionStatement` | `VersionStatement` |
+| `AUTHOR` | next must be a string | `parseAuthorStatement` | `AuthorStatement` |
 | `IDENTIFIER` | peek is `=` | `parseAssignStatement` | `AssignStatement` |
 | `IDENTIFIER` | peek is anything else | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
 | any other token | none | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
@@ -654,7 +658,7 @@ flowchart TD
 
 | Path | Parse entry | Next step |
 |------|-------------|-----------|
-| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFile`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
+| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
 | REPL [`internal/repl`](../internal/repl/repl.go) | [`origin.FromLine`](../internal/origin/line_originator.go) → `parser.Parse` | `compiler.NewWithState` then VM; last popped value is printed |
 | [`cmd/benchmark`](../cmd/benchmark/main.go) `-engine vm` | [`boq.New().Source`](../builder.go) | compile then VM through `boq.Program` |
 | benchmark `-engine eval` | same parse | [`evaluator.Eval`](../internal/evaluator/evaluator.go) |

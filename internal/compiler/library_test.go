@@ -70,6 +70,28 @@ func TestImportLibraryByName(t *testing.T) {
 	}
 }
 
+func TestImportedExternsStayOnImportedPage(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "host.boq"), []byte("extern greet;\nexport value = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	program, errs := parser.Parse(`import("host.boq");`)
+	if len(errs) > 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	comp := compiler.NewWithDir(dir)
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+	bc := comp.Bytecode()
+	if len(bc.Externs) != 0 {
+		t.Fatalf("root externs = %#v, want none", bc.Externs)
+	}
+	if len(bc.Pages) != 1 || len(bc.Pages[0].Externs) != 1 || bc.Pages[0].Externs[0] != "greet" {
+		t.Fatalf("page externs = %+v", bc.Pages)
+	}
+}
+
 func TestImportLibraryRequiresExplicitPath(t *testing.T) {
 	root := t.TempDir()
 	libDir := filepath.Join(root, "libs", "math")

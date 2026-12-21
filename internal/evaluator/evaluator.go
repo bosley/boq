@@ -5,7 +5,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/object"
@@ -99,19 +98,6 @@ func EvalWithHost(node ast.Node, env *object.Environment, dir string, host map[s
 func EvalWithLibraries(node ast.Node, env *object.Environment, dir string, libraries project.LibrarySet) object.Object {
 	ctx := NewContext(dir)
 	ctx.Libraries = libraries
-	return EvalWithContext(node, env, ctx)
-}
-
-// EvalWithFile evaluates a source file and applies library/app entry rules from the filename.
-func EvalWithFile(path string, node ast.Node, env *object.Environment, host map[string]object.Object) object.Object {
-	ctx := NewContext(filepath.Dir(path))
-	ctx.Host = host
-	switch filepath.Base(path) {
-	case project.LibFile:
-		ctx.EntryKind = "library"
-	case project.AppFile:
-		ctx.EntryKind = "app"
-	}
 	return EvalWithContext(node, env, ctx)
 }
 
@@ -892,7 +878,7 @@ func evalImportStatement(node *ast.ImportStatement, env *object.Environment, ctx
 	for _, pathLit := range node.Paths {
 		var imported *object.Env
 		var errObj *object.Error
-		if strings.HasSuffix(pathLit.Value, ".boq") {
+		if project.IsSourceImport(pathLit.Value) {
 			imported, errObj = loadImportedModule(pathLit.Value, ctx)
 		} else {
 			imported, errObj = loadImportedLibrary(pathLit.Value, ctx)
@@ -1027,6 +1013,9 @@ func evalLibraryStatement(node *ast.LibraryStatement, ctx *Context) object.Objec
 	if ctx.EntryKind != "library" {
 		return newError("Line %d: library is only legal in lib.boq", node.Token.Line)
 	}
+	if ctx.UnitName != "" {
+		return newError("Line %d: library name already declared", node.Token.Line)
+	}
 	ctx.UnitName = node.Name
 	return nil
 }
@@ -1034,6 +1023,9 @@ func evalLibraryStatement(node *ast.LibraryStatement, ctx *Context) object.Objec
 func evalAppStatement(node *ast.AppStatement, ctx *Context) object.Object {
 	if ctx.EntryKind != "app" {
 		return newError("Line %d: app is only legal in app.boq", node.Token.Line)
+	}
+	if ctx.UnitName != "" {
+		return newError("Line %d: app name already declared", node.Token.Line)
 	}
 	ctx.UnitName = node.Name
 	return nil
@@ -1043,6 +1035,9 @@ func evalVersionStatement(node *ast.VersionStatement, ctx *Context) object.Objec
 	if ctx.EntryKind != "library" && ctx.EntryKind != "app" {
 		return newError("Line %d: version is only legal in lib.boq or app.boq", node.Token.Line)
 	}
+	if ctx.UnitVersion != "" {
+		return newError("Line %d: version already declared", node.Token.Line)
+	}
 	ctx.UnitVersion = node.Value
 	return nil
 }
@@ -1050,6 +1045,9 @@ func evalVersionStatement(node *ast.VersionStatement, ctx *Context) object.Objec
 func evalAuthorStatement(node *ast.AuthorStatement, ctx *Context) object.Object {
 	if ctx.EntryKind != "library" && ctx.EntryKind != "app" {
 		return newError("Line %d: author is only legal in lib.boq or app.boq", node.Token.Line)
+	}
+	if ctx.UnitAuthor != "" {
+		return newError("Line %d: author already declared", node.Token.Line)
 	}
 	ctx.UnitAuthor = node.Value
 	return nil

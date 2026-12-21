@@ -52,6 +52,8 @@ Flags must come before the file path.
 | `boqc -c libdir` | Build a library and print the `build/` artifact path |
 | `boqc -c appdir` | Build an app and print the `build/` artifact path |
 | `boqc -l libdir appdir` | Give the build a library directory for `import("name")` |
+| `boqc -l libdir file.boq` | Run a source file that imports a library by name |
+| `boqc -v ...` | Print build, parse, compile, and library-lookup stages on stderr |
 
 The REPL keeps globals across lines and prints the last value of each line. Running a file prints only what the program writes with `print`.
 
@@ -192,9 +194,9 @@ myObject.setName("josh");
 print(myObject.getName());
 ```
 
-`import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. `import("math")` loads a library by name. The build must be given that library directory with `-l` or `Library(path)`. `import` is a statement, so `let x = import("file.boq")` is a parse error.
+`import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. A path that ends in `.boq` is a source import. Any other `import` path is a library name. `import("math")` loads a library by name. The build must be given that library directory with `-l` or `Library(path)`. `import` is a statement, so `let x = import("file.boq")` is a parse error.
 
-A library directory has `lib.boq` with `library`, `version`, and `author`, then re-exports. An app directory has `app.boq`. Directory builds write `build/` artifacts and reuse them when hashes match. An app build writes each linked library into the app `build/` and recompiles that library only when its sources change.
+A library directory has `lib.boq` with `library`, `version`, and `author`, then re-exports. An app directory has `app.boq` with `app`, `version`, and `author`. Directory builds write `build/` artifacts and reuse them when hashes match. An app build writes each linked library into the app `build/` and recompiles that library only when its sources change. `boqc -v` prints those stages, including each library path checked for `lib.boq`.
 
 ```sh
 go run ./cmd/boqc -l examples/libs/math examples/app

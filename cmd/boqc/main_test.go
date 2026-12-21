@@ -165,6 +165,87 @@ func TestCLILibraryAndAppDirs(t *testing.T) {
 	}
 }
 
+func TestCLIVerboseStages(t *testing.T) {
+	root := repoRoot(t)
+
+	stdout, stderr, code := runBoqc(t, "-v", filepath.Join(root, "examples", "env.boq"))
+	if code != 0 {
+		t.Fatalf("file exit %d stderr=%q", code, stderr)
+	}
+	want := "this is mutable externally\njosh\nchanged\n3.14159\nexported\n"
+	if stdout != want {
+		t.Fatalf("file stdout = %q, want %q", stdout, want)
+	}
+	for _, needle := range []string{"source file", "parse", "compile", "run"} {
+		if !strings.Contains(stderr, needle) {
+			t.Fatalf("file verbose stderr %q missing %q", stderr, needle)
+		}
+	}
+
+	mathLib := filepath.Join(root, "examples", "libs", "math")
+	stdout, stderr, code = runBoqc(t, "-v", mathLib)
+	if code != 0 {
+		t.Fatalf("library exit %d stderr=%q", code, stderr)
+	}
+	if !strings.Contains(stdout, "5") || !strings.Contains(stdout, "12") {
+		t.Fatalf("library stdout = %q", stdout)
+	}
+	for _, needle := range []string{"library", "hash", "run test"} {
+		if !strings.Contains(stderr, needle) {
+			t.Fatalf("library verbose stderr %q missing %q", stderr, needle)
+		}
+	}
+
+	stdout, stderr, code = runBoqc(t, "-v", "-l", mathLib, filepath.Join(root, "examples", "app"))
+	if code != 0 {
+		t.Fatalf("app exit %d stderr=%q", code, stderr)
+	}
+	if stdout != "5\n12\n" {
+		t.Fatalf("app stdout = %q", stdout)
+	}
+	for _, needle := range []string{"library path", "checking", "lib.boq", "library \"math\"", "import math"} {
+		if !strings.Contains(stderr, needle) {
+			t.Fatalf("app verbose stderr %q missing %q", stderr, needle)
+		}
+	}
+
+	src := filepath.Join(t.TempDir(), "use_math.boq")
+	if err := os.WriteFile(src, []byte("import(\"math\");\nprint(add(2, 3));\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code = runBoqc(t, "-v", "-l", mathLib, src)
+	if code != 0 {
+		t.Fatalf("file library exit %d stderr=%q", code, stderr)
+	}
+	if stdout != "5\n" {
+		t.Fatalf("file library stdout = %q", stdout)
+	}
+	for _, needle := range []string{"source file", "library path", "checking", "lib.boq", "import math", "lookup math"} {
+		if !strings.Contains(stderr, needle) {
+			t.Fatalf("file library verbose stderr %q missing %q", stderr, needle)
+		}
+	}
+
+	out := filepath.Join(t.TempDir(), "env.boqc")
+	_, stderr, code = runBoqc(t, "-c", "-o", out, filepath.Join(root, "examples", "env.boq"))
+	if code != 0 {
+		t.Fatalf("bytecode compile exit %d stderr=%q", code, stderr)
+	}
+	stdout, stderr, code = runBoqc(t, "-v", out)
+	if code != 0 {
+		t.Fatalf("bytecode verbose exit %d stderr=%q", code, stderr)
+	}
+	want = "this is mutable externally\njosh\nchanged\n3.14159\nexported\n"
+	if stdout != want {
+		t.Fatalf("bytecode stdout = %q, want %q", stdout, want)
+	}
+	for _, needle := range []string{"bytecode file", "load"} {
+		if !strings.Contains(stderr, needle) {
+			t.Fatalf("bytecode verbose stderr %q missing %q", stderr, needle)
+		}
+	}
+}
+
 func TestCLIRuntimeError(t *testing.T) {
 	root := repoRoot(t)
 	stdout, stderr, code := runBoqc(t, filepath.Join(root, "examples", "bug-1.boq"))

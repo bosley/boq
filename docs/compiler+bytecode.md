@@ -22,7 +22,7 @@ Related layers: [lexing and parsing](lexing+parsing.md) produce the AST, [gramma
 
 ## Where compilation sits
 
-`boqc` is the default driver. A source file is parsed, compiled, and run on the VM. The tree-walking evaluator remains available to the REPL helpers and the benchmark, and is documented in [evaluator](evauator.md).
+`boqc` is the default driver. A source file, bytecode file, or app/library directory is compiled or loaded, then run on the VM. The tree-walking evaluator remains available to the REPL helpers and the benchmark, and is documented in [evaluator](evauator.md).
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ flowchart LR
 
 | Entry | How compilation starts | Next step |
 |-------|------------------------|-----------|
-| `boqc file.boq` | [`boq.Program`](../program.go) compiles through [`origin.FromFile`](../internal/origin/file_originator.go) | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
+| `boqc file.boq` | [`boq.Program`](../program.go) compiles through [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
 | `boqc -c file.boq` | Same compile path | [`Bytecode.Save`](../internal/compiler/bytecode.go) writes `.boqc` |
 | `boqc libdir` / `boqc -l libdir appdir` | [`build.BuildDir`](../internal/build/build.go) compiles the entry and links libraries given by `-l` | VM runs library tests or the app |
 | `boqc file.boqc` | [`boq.Program`](../program.go) loads with [`Bytecode.Load`](../internal/compiler/bytecode.go) | VM runs the loaded bytecode |
@@ -52,7 +52,7 @@ File and line originators always construct a fresh compiler. The REPL keeps one 
 sequenceDiagram
   participant CLI as boqc
   participant Prog as boq.Program
-  participant Origin as origin.FromFile
+  participant Origin as origin.FromFileWithLibraries
   participant Parser as parser.Parse
   participant Comp as compiler.Compiler
   participant VM as vm.VM

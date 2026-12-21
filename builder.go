@@ -2,10 +2,12 @@ package boq
 
 import (
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/project"
+	"github.com/bosley/boq/internal/trace"
 )
 
 const bytecodeSuffix = ".boqc"
@@ -32,6 +34,7 @@ type Builder struct {
 	dir          string
 	externs      map[string]any
 	libraries    []string
+	verbose      io.Writer
 }
 
 // New returns an empty builder.
@@ -82,6 +85,12 @@ func (b *Builder) Library(path string) *Builder {
 	return b
 }
 
+// Verbose writes compile and build progress to w. A nil writer disables it.
+func (b *Builder) Verbose(w io.Writer) *Builder {
+	b.verbose = w
+	return b
+}
+
 // Dir selects an app or library directory containing app.boq or lib.boq.
 func (b *Builder) Dir(path string) *Builder {
 	b.inputs++
@@ -115,7 +124,8 @@ func (b *Builder) Build() (*Program, error) {
 		return nil, configError(err.Error())
 	}
 
-	libraries, err := project.LoadLibrarySet(b.libraries)
+	log := trace.New(b.verbose)
+	libraries, err := project.LoadLibrarySetTrace(b.libraries, log)
 	if err != nil {
 		return nil, configError(err.Error())
 	}
@@ -125,23 +135,23 @@ func (b *Builder) Build() (*Program, error) {
 		if b.file == "" {
 			return nil, configError("source file path is empty")
 		}
-		return &Program{kind: inputFile, file: b.file, externs: externs, libraries: libraries}, nil
+		return &Program{kind: inputFile, file: b.file, externs: externs, libraries: libraries, trace: log}, nil
 	case inputSource:
 		name := b.sourceName
 		if name == "" {
 			name = "<input>"
 		}
-		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs, libraries: libraries}, nil
+		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs, libraries: libraries, trace: log}, nil
 	case inputBytecode:
 		if b.bytecodeFile == "" {
 			return nil, configError("bytecode file path is empty")
 		}
-		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs, libraries: libraries}, nil
+		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs, libraries: libraries, trace: log}, nil
 	case inputDir:
 		if b.dir == "" {
 			return nil, configError("directory path is empty")
 		}
-		return &Program{kind: inputDir, dir: b.dir, externs: externs, libraries: libraries}, nil
+		return &Program{kind: inputDir, dir: b.dir, externs: externs, libraries: libraries, trace: log}, nil
 	default:
 		return nil, configError("boq requires a source file, source text, bytecode file, or directory")
 	}

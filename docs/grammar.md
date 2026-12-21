@@ -867,9 +867,9 @@ These notes record what the current parser accepts and which nearby spellings fa
 | Postfix | Operand is an identifier: `x++` parses. `(x)++` and `arr[0]++` produce parse errors |
 | `else if` | Parse error. Nested branching uses `else { if (...) { ... } }` |
 | `{` at expression start | Hash literal. Blocks appear as `if` / `func` / `for` bodies and `env({ ... })` |
-| `import` | Statement only. Paths are string literals. `import("file.boq")` loads a source file. `import("math")` loads a library by name from a library directory given to the build. `let x = import("file.boq")` is a parse error |
+| `import` | Statement only. Paths are string literals. A path that ends in `.boq` loads a source file. Any other path is a library name given to the build with `-l` or `Library(path)`. `let x = import("file.boq")` is a parse error |
 | `extern` | Statement only. Declares a host name. The binding is constant |
-| `library` / `app` / `version` / `author` | Statement only. Legal in `lib.boq` or `app.boq`. Each takes one string |
+| `library` / `app` / `version` / `author` | Statement only. `library` is legal in `lib.boq`. `app` is legal in `app.boq`. `version` and `author` are legal in either entry file. Each takes one string |
 | `.` | Member access on `env` namespaces. `.5` remains a float |
 | Trailing commas | Accepted in hashes. Arrays, calls, and parameter lists treat a trailing comma as a parse error |
 | Semicolons | Optional after statements. Required after a `for` initializer and condition. A lone `;` errors |

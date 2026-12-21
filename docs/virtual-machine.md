@@ -59,6 +59,9 @@ Build and CLI details are in the project [README](../README.md) and [docs/readme
 | `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.New` and `Run`. Prints program `print` output |
 | `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.New` / `Run` path |
 | `go run ./cmd/boqc -c file.boq` | `boq.Program.Compile` and `Save`. The VM stays idle |
+| `go run ./cmd/boqc libdir` | Build the library, then run `tests/*.boq` on the VM |
+| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.New` and `Run` |
+| `go run ./cmd/boqc -v file.boq` | Same file run, with parse/compile/run stages on stderr |
 | `go run ./cmd/benchmark -engine=vm` | Time `boq.Program.Run` on a Fibonacci program and print `Result` |
 
 File execution in [`cmd/boqc/main.go`](../cmd/boqc/main.go):

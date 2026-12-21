@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/bosley/boq"
-	"github.com/bosley/boq/internal/build"
 	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/repl"
+	"github.com/bosley/boq/internal/trace"
 )
 
 type libFlags []string
@@ -25,48 +25,62 @@ func (l *libFlags) Set(value string) error {
 	return nil
 }
 
+type cliOptions struct {
+	compileOnly bool
+	output      string
+	libraries   []string
+	verbose     bool
+	args        []string
+}
+
 func main() {
-	compileOnly, output, libraries, args, err := parseCLI(os.Args[1:])
+	opts, err := parseCLI(os.Args[1:])
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(0)
 		}
 		fail("%s", err)
 	}
-	if output != "" {
-		compileOnly = true
+	if opts.output != "" {
+		opts.compileOnly = true
 	}
 
-	if len(args) == 0 {
-		if compileOnly || output != "" {
+	var log *trace.Logger
+	if opts.verbose {
+		log = trace.New(os.Stderr)
+	}
+
+	if len(opts.args) == 0 {
+		if opts.compileOnly || opts.output != "" {
 			failDiag(diag.Driver(diag.E0002, "compile requires a source file"))
 		}
 		repl.Start(os.Stdin, os.Stdout)
 		return
 	}
-	if len(args) > 1 {
+	if len(opts.args) > 1 {
 		failDiag(diag.Driver(diag.E0003, "expected a single source or bytecode file"))
 	}
 
-	path := args[0]
-	if build.IsDir(path) {
-		runDir(path, compileOnly, output, libraries)
+	path := opts.args[0]
+	log.Printf("flags compile=%v output=%q libraries=%v verbose=%v", opts.compileOnly, opts.output, opts.libraries, opts.verbose)
+	if isDir(path) {
+		runDir(path, opts, log)
 		return
 	}
 	if strings.HasSuffix(path, ".boqc") {
-		if compileOnly || output != "" {
+		if opts.compileOnly || opts.output != "" {
 			failDiag(diag.Driver(diag.E0004, "cannot compile a bytecode file"))
 		}
-		runPath(path, libraries)
+		runPath(path, opts, log)
 		return
 	}
 
-	prog := buildProgram(path, libraries)
-	if compileOnly {
+	prog := buildProgram(path, opts, log)
+	if opts.compileOnly {
 		if err := prog.Compile(); err != nil {
 			failProgram(err)
 		}
-		outPath := bytecodeOutputPath(path, output)
+		outPath := bytecodeOutputPath(path, opts.output)
 		if err := prog.Save(outPath); err != nil {
 			failProgram(err)
 		}
@@ -79,11 +93,12 @@ func main() {
 	}
 }
 
-func parseCLI(argv []string) (bool, string, []string, []string, error) {
+func parseCLI(argv []string) (cliOptions, error) {
 	fs := flag.NewFlagSet("boqc", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	compileOnly := fs.Bool("c", false, "compile source to bytecode")
 	output := fs.String("o", "", "output bytecode path")
+	verbose := fs.Bool("v", false, "print build and compile stages")
 	var libraries libFlags
 	fs.Var(&libraries, "l", "library directory containing lib.boq")
 
@@ -91,7 +106,7 @@ func parseCLI(argv []string) (bool, string, []string, []string, error) {
 	args := argv
 	for {
 		if err := fs.Parse(args); err != nil {
-			return false, "", nil, nil, err
+			return cliOptions{}, err
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {
@@ -100,25 +115,31 @@ func parseCLI(argv []string) (bool, string, []string, []string, error) {
 		positional = append(positional, rest[0])
 		args = rest[1:]
 	}
-	return *compileOnly, *output, []string(libraries), positional, nil
+	return cliOptions{
+		compileOnly: *compileOnly,
+		output:      *output,
+		libraries:   []string(libraries),
+		verbose:     *verbose,
+		args:        positional,
+	}, nil
 }
 
-func runDir(path string, compileOnly bool, output string, libraries []string) {
-	builder := boq.New().Dir(path)
-	for _, lib := range libraries {
+func runDir(path string, opts cliOptions, log *trace.Logger) {
+	builder := withVerbose(boq.New().Dir(path), opts, log)
+	for _, lib := range opts.libraries {
 		builder.Library(lib)
 	}
 	prog, err := builder.Build()
 	if err != nil {
 		failProgram(err)
 	}
-	if compileOnly {
+	if opts.compileOnly {
 		if err := prog.Compile(); err != nil {
 			failProgram(err)
 		}
 		outPath := prog.Artifact()
-		if output != "" {
-			outPath = output
+		if opts.output != "" {
+			outPath = opts.output
 			if err := prog.Save(outPath); err != nil {
 				failProgram(err)
 			}
@@ -131,9 +152,9 @@ func runDir(path string, compileOnly bool, output string, libraries []string) {
 	}
 }
 
-func buildProgram(path string, libraries []string) *boq.Program {
-	builder := boq.New().File(path)
-	for _, lib := range libraries {
+func buildProgram(path string, opts cliOptions, log *trace.Logger) *boq.Program {
+	builder := withVerbose(boq.New().File(path), opts, log)
+	for _, lib := range opts.libraries {
 		builder.Library(lib)
 	}
 	prog, err := builder.Build()
@@ -143,11 +164,18 @@ func buildProgram(path string, libraries []string) *boq.Program {
 	return prog
 }
 
-func runPath(path string, libraries []string) {
-	prog := buildProgram(path, libraries)
+func runPath(path string, opts cliOptions, log *trace.Logger) {
+	prog := buildProgram(path, opts, log)
 	if err := prog.Run(); err != nil {
 		failProgram(err)
 	}
+}
+
+func withVerbose(builder *boq.Builder, opts cliOptions, log *trace.Logger) *boq.Builder {
+	if opts.verbose {
+		return builder.Verbose(os.Stderr)
+	}
+	return builder
 }
 
 func bytecodeOutputPath(src, override string) string {
@@ -158,6 +186,11 @@ func bytecodeOutputPath(src, override string) string {
 		return strings.TrimSuffix(src, ".boq") + ".boqc"
 	}
 	return filepath.Clean(src) + ".boqc"
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func failProgram(err error) {

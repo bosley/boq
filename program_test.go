@@ -146,6 +146,72 @@ func TestMissingBytecodeFile(t *testing.T) {
 	}
 }
 
+func TestDirAndLibraryRun(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "math")
+	appDir := filepath.Join(root, "app")
+	if err := os.MkdirAll(filepath.Join(libDir, "tests"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join(libDir, "lib.boq"):          "library \"math\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport add = func(a, b) { return a + b; };\n",
+		filepath.Join(libDir, "tests", "add.boq"): "import(\"math\");\nprint(add(2, 3));\n",
+		filepath.Join(appDir, "app.boq"):          "app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"math\");\nprint(add(2, 3));\n",
+	}
+	for path, src := range files {
+		if err := os.WriteFile(path, []byte(src), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	lib := mustBuild(t, New().Dir(libDir))
+	if err := lib.Run(); err != nil {
+		t.Fatalf("library run: %s", err)
+	}
+
+	app := mustBuild(t, New().Dir(appDir).Library(libDir))
+	if err := app.Compile(); err != nil {
+		t.Fatalf("app compile: %s", err)
+	}
+	if app.Artifact() == "" {
+		t.Fatal("expected app artifact path")
+	}
+	if err := app.Run(); err != nil {
+		t.Fatalf("app run: %s", err)
+	}
+}
+
+func TestDirCompileKeepsDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nlet x = ;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prog := mustBuild(t, New().Dir(dir))
+	err := prog.Compile()
+	ee := mustBoqError(t, err)
+	if len(ee.Diagnostics) == 0 || ee.Diagnostics[0].Code != "E0202" {
+		t.Fatalf("diagnostics = %+v", ee.Diagnostics)
+	}
+}
+
+func TestVerboseWritesStages(t *testing.T) {
+	path := writeTempSource(t, "print(1);\n")
+	var buf bytes.Buffer
+	prog := mustBuild(t, New().File(path).Verbose(&buf))
+	if err := prog.Run(); err != nil {
+		t.Fatalf("run: %s", err)
+	}
+	got := buf.String()
+	for _, want := range []string{"source file", "parse", "compile", "run"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("verbose output %q missing %q", got, want)
+		}
+	}
+}
+
 func TestBuilderRequiresSingleInput(t *testing.T) {
 	if _, err := New().Build(); err == nil {
 		t.Fatal("expected empty builder to fail")

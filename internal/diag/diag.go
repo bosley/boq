@@ -32,7 +32,7 @@ const (
 	E0007 Code = "E0007" // directory has no app.boq or lib.boq
 	E0008 Code = "E0008" // directory has both app.boq and lib.boq
 	E0009 Code = "E0009" // library test failed
-	E0010 Code = "E0010" // library import could not be resolved
+	E0010 Code = "E0010" // directory build or library import failed
 )
 
 // Lex codes.
@@ -75,7 +75,7 @@ const (
 	E0313 Code = "E0313" // circular import
 	E0314 Code = "E0314" // cannot read imported file
 	E0315 Code = "E0315" // imported file failed to compile
-	E0316 Code = "E0316" // directive outside an entry file
+	E0316 Code = "E0316" // directive outside an entry file or duplicated
 	E0317 Code = "E0317" // missing required metadata
 	E0318 Code = "E0318" // library has no exports
 	E0319 Code = "E0319" // unknown library import

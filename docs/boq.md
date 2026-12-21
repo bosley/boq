@@ -20,17 +20,19 @@ Related pages: [compiler and bytecode](compiler+bytecode.md), [virtual machine](
 
 ## Role in the pipeline
 
-A host picks one input: a `.boq` file, in-memory source, or a `.boqc` file. The program compiles or loads bytecode, then runs it on the VM. Saved `.boqc` files re-enter at load.
+A host picks one input: a `.boq` file, in-memory source, a `.boqc` file, or an app or library directory. The program compiles or loads bytecode, then runs it on the VM. Saved `.boqc` files re-enter at load.
 
 ```mermaid
 flowchart LR
   host["boqc / benchmark / Go host"] --> builder["boq.Builder"]
   builder --> prog["Program"]
-  prog --> origin["origin.FromFile"]
+  prog --> origin["origin.FromFileWithLibraries"]
   prog --> source["in-memory parse and compile"]
+  prog --> dir["directory build"]
   prog --> load["Bytecode.Load"]
   origin --> bc["Bytecode"]
   source --> bc
+  dir --> bc
   load --> bc
   bc --> save["Bytecode.Save"]
   bc --> vm["VM.Run"]
@@ -39,9 +41,10 @@ flowchart LR
 
 | Input | How the program obtains bytecode | Next step |
 |-------|----------------------------------|-----------|
-| `File("program.boq")` | [`origin.FromFile`](../internal/origin/file_originator.go) | `Compile`, `Save`, or `Run` |
+| `File("program.boq")` | [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) | `Compile`, `Save`, or `Run` |
 | `Source(name, text)` | [`parser.ParseFile`](../parser/parser.go) and [`compiler.New`](../internal/compiler/compiler.go) | `Compile`, `Save`, or `Run` |
 | `BytecodeFile("program.boqc")` or `File` with a `.boqc` suffix | [`Bytecode.Load`](../internal/compiler/bytecode.go) | `Run` |
+| `Dir("appdir")` or `Dir("libdir")` | [`build.BuildDir`](../internal/build/build.go) | `Compile`, `Save`, or `Run` |
 
 The REPL still compiles each line through [`origin.FromLine`](../internal/origin/line_originator.go) and [`compiler.NewWithState`](../internal/compiler/compiler.go) so globals persist across lines.
 
@@ -69,6 +72,7 @@ if err := prog.Run(); err != nil {
 | `Dir(path)` | App or library directory containing `app.boq` or `lib.boq` |
 | `Library(path)` | Library directory used to resolve `import("name")`. Repeat for each dependency |
 | `Extern(name, value)` | Inject a host function or value. The script must declare `name` with `extern` |
+| `Verbose(w)` | Write compile and build stages to `w`. `boqc -v` uses stderr |
 | `Build()` | Validate the builder and return a `*Program` |
 
 ## Host symbols
@@ -165,9 +169,9 @@ import("math");
 print(add(2, 3));
 ```
 
-`import("math")` succeeds only when `math` is one of the library directories given to the build. A missing library is compile diagnostic `E0319`. `import("add.boq")` remains a relative source import.
+`import("math")` succeeds only when `math` is one of the library directories given to the build. A missing library is compile diagnostic `E0319`. A path that ends in `.boq` is a relative source import. Any other import path is a library name.
 
-Directory builds write artifacts under that unit's `build/`. An app build compiles each given library into the app `build/` as `<name>.boqc`, reuses that file while the library hash matches, and links it into the app artifact. A library change rebuilds the local library binary and then the app. An app-only change reuses the local library binary and rebuilds the app. `boqc <libdir>` compiles the library and runs `tests/*.boq`. Those tests may `import` the library being built. `boqc -l examples/libs/math examples/app` builds and runs the app.
+Directory builds write artifacts under that unit's `build/`. An app build compiles each given library into the app `build/` as `<name>.boqc`, reuses that file while the library hash matches, and links it into the app artifact. A library change rebuilds the local library binary and then the app. An app-only change reuses the local library binary and rebuilds the app. `boqc <libdir>` compiles the library and runs `tests/*.boq`. Those tests may `import` the library being built. `boqc -l examples/libs/math examples/app` builds and runs the app. `boqc -v` writes those stages, including each `-l` path and `lib.boq` check, to stderr.
 
 ```go
 prog, err := boq.New().
@@ -198,7 +202,7 @@ prog, err := boq.New().
 File compile in [`program.go`](../program.go):
 
 ```go
-originator := origin.FromFile(p.file)
+originator := origin.FromFileWithLibrariesTrace(p.file, p.libraries, p.trace)
 originator.Reset()
 bytecode := originator.Bytecode()
 ```
@@ -232,7 +236,7 @@ Boq failures are `*boq.Error` values. Hosts outside this module can inspect them
 
 | Caller | Package use |
 |--------|-------------|
-| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | `File(path)` or `Dir(path)`. `-l` adds `Library(path)`. `-c` calls `Compile` and `Save`. A run calls `Run` |
+| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | `File(path)` or `Dir(path)`. `-l` adds `Library(path)`. `-v` calls `Verbose(os.Stderr)`. File `-c` calls `Compile` and `Save`. Directory `-c` prints `Artifact()` and `Save`s only with `-o`. A run calls `Run` |
 | [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | VM engine: `Source("bench.boq", input)`, `Compile`, time `Run`, print `Result` |
 | Go host | Same builder. Import path `github.com/bosley/boq` |
 
@@ -254,17 +258,17 @@ The benchmark times only `Run`, matching a VM measurement after compile.
 
 | File | What it covers |
 |------|----------------|
-| [`program_test.go`](../program_test.go) | Source and file run, compile/save/load, parse and compile diagnostics, runtime errors, missing files, builder input checks |
+| [`program_test.go`](../program_test.go) | Source and file run, compile/save/load, parse and compile diagnostics, runtime errors, missing files, builder input checks, directory builds, and verbose stages |
 | [`extern_test.go`](../extern_test.go) | Host `Extern` injection, typed conversion across integers, floats, slices, maps, and env, unresolved names, const assignment, and eval/VM agreement |
 | [`value_test.go`](../value_test.go) | Public `GetType()` enum values |
-| [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI run, compile and load, default `.boqc` path, caret display, runtime errors, library and app directories |
+| [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI run, compile and load, default `.boqc` path, caret display, runtime errors, library and app directories, and `-v` stages |
 
 ## Source map
 
 | Path | Role |
 |------|------|
-| [`builder.go`](../builder.go) | `Builder`, input setters, `Dir`, `Extern`, `Build` |
-| [`program.go`](../program.go) | `Compile`, `Save`, `Run`, `Result` |
+| [`builder.go`](../builder.go) | `Builder`, input setters, `Dir`, `Library`, `Extern`, `Verbose`, `Build` |
+| [`program.go`](../program.go) | `Compile`, `Save`, `Run`, `Result`, `Artifact` |
 | [`value.go`](../value.go) | Public `Value` types and hard `Type` enum |
 | [`convert.go`](../convert.go) | Convert between host Go values, public `Value`s, and internal objects |
 | [`error.go`](../error.go) | Public `Error`, `Diagnostic`, `Render`, `ColorEnabled` |
@@ -274,7 +278,7 @@ The benchmark times only `Run`, matching a VM measurement after compile.
 
 ## Planned
 
-Later work extends the builder. Callers keep using `File`, `Source`, `BytecodeFile`, `Dir`, `Extern`, `Compile`, `Save`, and `Run`.
+Later work extends the builder. Callers keep using `File`, `Source`, `BytecodeFile`, `Dir`, `Library`, `Extern`, `Verbose`, `Compile`, `Save`, and `Run`.
 
 ### Host surface still to grow
 

@@ -63,7 +63,7 @@ flowchart LR
 | Run | [`internal/vm`](../internal/vm/vm.go) | bytecode | stack values; `print` writes to stdout |
 | Eval | [`internal/evaluator`](../internal/evaluator/evaluator.go) | AST | [`object.Object`](../internal/object/object.go) |
 
-[`boq`](../program.go) is the public compile-and-run API. File inputs go through [`origin.FromFile`](../internal/origin/file_originator.go). [`cmd/boqc`](../cmd/boqc/main.go) and the benchmark VM engine call `boq`. The [REPL](../internal/repl/repl.go) calls [`origin.FromLine`](../internal/origin/line_originator.go) `Ast()`, then compiles with [`compiler.NewWithState`](../internal/compiler/compiler.go) so names persist across lines.
+[`boq`](../program.go) is the public compile-and-run API. File inputs go through [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go). [`cmd/boqc`](../cmd/boqc/main.go) and the benchmark VM engine call `boq`. The [REPL](../internal/repl/repl.go) calls [`origin.FromLine`](../internal/origin/line_originator.go) `Ast()`, then compiles with [`compiler.NewWithState`](../internal/compiler/compiler.go) so names persist across lines.
 
 A file run prints what the program writes with `print`. The REPL also prints the last VM value of each line.
 
@@ -135,7 +135,6 @@ flowchart TB
 | [Compiler and bytecode](compiler+bytecode.md) | AST walk, symbol table, opcodes, and `.boqc` files | [Object model](compiler+bytecode.md#object-model), [Opcodes](compiler+bytecode.md#opcodes), [Functions and closures](compiler+bytecode.md#functions-and-closures) |
 | [Virtual machine](virtual-machine.md) | Stack, frames, globals, closures, and the fetch-decode-execute loop | [Fetch, decode, execute](virtual-machine.md#fetch-decode-execute), [Opcode stack effects](virtual-machine.md#opcode-stack-effects), [Calls and closures](virtual-machine.md#calls-and-closures) |
 | [Evaluator](evauator.md) | Tree-walking `Eval`, environments, and builtins | [Eval loop](evauator.md#eval-loop), [Object model](evauator.md#object-model), [Compiler and VM](evauator.md#compiler-and-vm) |
-| [TODO](TODO.md) | Documentation checklist for these pages | All items are checked |
 
 The [root README](../README.md) covers the language, examples, and CLI. The repo [todo](../todo.md) tracks implementation work.
 
@@ -154,6 +153,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`ast/`](../ast/ast.go) | AST node types |
 | [`internal/compiler/`](../internal/compiler/compiler.go) | AST to bytecode, symbol table, Save/Load, library units |
 | [`internal/build/`](../internal/build/build.go) | Directory builds, hash manifests, and library tests |
+| [`internal/trace/`](../internal/trace/trace.go) | Optional verbose compile and build logging |
 | [`internal/project/`](../internal/project/project.go) | `lib.boq` / `app.boq` discovery and the library directories given to a build |
 | [`internal/code/code.go`](../internal/code/code.go) | Opcode definitions and encoding |
 | [`internal/vm/`](../internal/vm/vm.go) | Bytecode VM and call frames |
@@ -208,6 +208,8 @@ Flags come before the file path.
 | `boqc -c libdir` | Build a library and print the artifact path |
 | `boqc -c appdir` | Build an app and print the artifact path |
 | `boqc -l libdir appdir` | Give the build a library directory for `import("name")` |
+| `boqc -l libdir file.boq` | Run a source file that imports a library by name |
+| `boqc -v ...` | Print build, parse, compile, and library-lookup stages on stderr |
 
 Time both engines:
 
@@ -240,6 +242,5 @@ go run ./cmd/benchmark -engine eval
 6. [Virtual machine](virtual-machine.md) for how the default engine runs those instructions, starting at [stack machine](virtual-machine.md#stack-machine).
 7. [Evaluator](evauator.md) for the tree-walking engine, starting at [role in the pipeline](evauator.md#role-in-the-pipeline).
 8. [Boq package](boq.md) for the public builder used by `boqc` and Go hosts, starting at [builder](boq.md#builder).
-9. [TODO](TODO.md) for the documentation checklist.
 
-To follow a file run in code: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`boq.Program.Run`](../program.go) → [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) → [`parser.Parse`](../parser/parser.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go).
+To follow a file run in code: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`boq.Program.Run`](../program.go) → [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) → [`parser.Parse`](../parser/parser.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go). To follow a directory build: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`boq.Program.Run`](../program.go) → [`internal/build/build.go`](../internal/build/build.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go).

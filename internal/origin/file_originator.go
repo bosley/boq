@@ -7,6 +7,7 @@ import (
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/project"
+	"github.com/bosley/boq/internal/trace"
 	"github.com/bosley/boq/parser"
 )
 
@@ -16,11 +17,17 @@ func FromFile(path string) Originator {
 
 // FromFileWithLibraries compiles a source file with the given library directories.
 func FromFileWithLibraries(path string, libraries project.LibrarySet) Originator {
+	return FromFileWithLibrariesTrace(path, libraries, nil)
+}
+
+// FromFileWithLibrariesTrace compiles a source file with optional verbose logging.
+func FromFileWithLibrariesTrace(path string, libraries project.LibrarySet, log *trace.Logger) Originator {
 	return &fileOrigin{
 		path:      path,
 		errors:    make([]diag.Diagnostic, 0),
 		sources:   make(map[string]string),
 		libraries: libraries,
+		trace:     log,
 	}
 }
 
@@ -30,11 +37,13 @@ type fileOrigin struct {
 	errors    []diag.Diagnostic
 	sources   map[string]string
 	libraries project.LibrarySet
+	trace     *trace.Logger
 }
 
 var _ Originator = (*fileOrigin)(nil)
 
 func (x *fileOrigin) load() string {
+	x.trace.Printf("read %s", x.path)
 	result, err := os.ReadFile(x.path)
 	if err != nil {
 		code := diag.E0005
@@ -63,6 +72,7 @@ func (x *fileOrigin) Ast() *ast.RootNode {
 		return nil
 	}
 
+	x.trace.Printf("parse %s", x.path)
 	result, errs := parser.ParseFile(x.path, src)
 	if len(errs) > 0 {
 		x.errors = append(x.errors, errs...)
@@ -76,9 +86,11 @@ func (x *fileOrigin) Bytecode() compiler.Bytecode {
 	if a == nil || len(x.errors) > 0 {
 		return compiler.Bytecode{}
 	}
+	x.trace.Printf("compile %s", x.path)
 	c := compiler.NewWithFile(x.path)
 	c.SetSource(x.path, x.source)
 	c.SetLibraries(x.libraries)
+	c.SetTrace(x.trace)
 	e := c.Compile(a)
 	for path, src := range c.Sources() {
 		x.sources[path] = src
