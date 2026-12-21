@@ -1,0 +1,7 @@
+library "math";
+version "0.1.0";
+author "Boq";
+
+import("add.boq");
+
+export libAdd = add;

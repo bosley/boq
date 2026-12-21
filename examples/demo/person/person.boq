@@ -1,0 +1,10 @@
+export Person = func(name) {
+  return env({
+    export getName = func() {
+      return name;
+    };
+    export greet = func() {
+      return "Hello, " + name + "!";
+    };
+  });
+};

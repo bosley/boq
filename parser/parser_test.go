@@ -1406,6 +1406,60 @@ func TestExportStatements(t *testing.T) {
 	}
 }
 
+func TestExternStatementParsing(t *testing.T) {
+	input := `extern greet;`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 1 {
+		t.Fatalf("program.Statements does not contain 1 statement. Got: %d", len(program.Statements))
+	}
+
+	stmt, ok := program.Statements[0].(*ast.ExternStatement)
+	if !ok {
+		t.Fatalf("stmt is not *ast.ExternStatement. Got: %T", program.Statements[0])
+	}
+	if stmt.Name.Value != "greet" {
+		t.Fatalf("extern name = %q, want greet", stmt.Name.Value)
+	}
+}
+
+func TestMetaStatementParsing(t *testing.T) {
+	input := `library "math";
+app "demo";
+version "0.1.0";
+author "Boq";`
+
+	l := lexer.New(input)
+	p := New(l)
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+
+	if len(program.Statements) != 4 {
+		t.Fatalf("program.Statements does not contain 4 statements. Got: %d", len(program.Statements))
+	}
+
+	lib, ok := program.Statements[0].(*ast.LibraryStatement)
+	if !ok || lib.Name != "math" {
+		t.Fatalf("library statement = %#v", program.Statements[0])
+	}
+	app, ok := program.Statements[1].(*ast.AppStatement)
+	if !ok || app.Name != "demo" {
+		t.Fatalf("app statement = %#v", program.Statements[1])
+	}
+	version, ok := program.Statements[2].(*ast.VersionStatement)
+	if !ok || version.Value != "0.1.0" {
+		t.Fatalf("version statement = %#v", program.Statements[2])
+	}
+	author, ok := program.Statements[3].(*ast.AuthorStatement)
+	if !ok || author.Value != "Boq" {
+		t.Fatalf("author statement = %#v", program.Statements[3])
+	}
+}
+
 func TestImportStatementParsing(t *testing.T) {
 	input := `import("some_file.boq", "other.boq");`
 
@@ -1503,6 +1557,8 @@ func TestParseErrors(t *testing.T) {
 		{";", "E0209"},
 		{"let x = ;", "E0202"},
 		{`let x = import("file.boq");`, "E0210"},
+		{`library math;`, "E0212"},
+		{`app;`, "E0212"},
 		{"if (true) { 1", "E0208"},
 		{`"hello`, "E0102"},
 		{"/* open", "E0103"},

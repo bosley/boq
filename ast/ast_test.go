@@ -642,6 +642,23 @@ func TestExportStatement(t *testing.T) {
 	}
 }
 
+func TestExternStatement(t *testing.T) {
+	stmt := &ExternStatement{
+		Token: token.Token{Type: token.Extern, Literal: "extern"},
+		Name: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "greet"},
+			Value: "greet",
+		},
+	}
+
+	if stmt.TokenLiteral() != "extern" {
+		t.Errorf("Wrong TokenLiteral for ExternStatement. Expected: 'extern'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "extern greet;" {
+		t.Errorf("Wrong String representation for ExternStatement. Got: %q", stmt.String())
+	}
+}
+
 func TestImportStatement(t *testing.T) {
 	stmt := &ImportStatement{
 		Token: token.Token{Type: token.Import, Literal: "import"},
@@ -656,6 +673,43 @@ func TestImportStatement(t *testing.T) {
 	}
 	if stmt.String() != "import(some_file.boq, other.boq);" {
 		t.Errorf("Wrong String representation for ImportStatement. Got: %q", stmt.String())
+	}
+}
+
+func TestMetaStatements(t *testing.T) {
+	lib := &LibraryStatement{
+		Token: token.Token{Type: token.Library, Literal: "library"},
+		Name:  "math",
+	}
+	if lib.TokenLiteral() != "library" {
+		t.Errorf("Wrong TokenLiteral for LibraryStatement. Expected: 'library'. Got: %s", lib.TokenLiteral())
+	}
+	if lib.String() != `library "math";` {
+		t.Errorf("Wrong String representation for LibraryStatement. Got: %q", lib.String())
+	}
+
+	app := &AppStatement{
+		Token: token.Token{Type: token.App, Literal: "app"},
+		Name:  "demo",
+	}
+	if app.String() != `app "demo";` {
+		t.Errorf("Wrong String representation for AppStatement. Got: %q", app.String())
+	}
+
+	version := &VersionStatement{
+		Token: token.Token{Type: token.Version, Literal: "version"},
+		Value: "0.1.0",
+	}
+	if version.String() != `version "0.1.0";` {
+		t.Errorf("Wrong String representation for VersionStatement. Got: %q", version.String())
+	}
+
+	author := &AuthorStatement{
+		Token: token.Token{Type: token.Author, Literal: "author"},
+		Value: "Boq",
+	}
+	if author.String() != `author "Boq";` {
+		t.Errorf("Wrong String representation for AuthorStatement. Got: %q", author.String())
 	}
 }
 

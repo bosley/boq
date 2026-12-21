@@ -203,6 +203,7 @@ flowchart TD
   get -->|missing| bi["builtinFunctions map"]
   bi -->|found| builtin["object.Builtin"]
   bi -->|missing| err["Error: Identifier not found"]
+  val -->|extern marker| host["host table lookup"]
 ```
 
 A `let print = 1` binding wins over the builtin, because the environment is searched first.
@@ -255,7 +256,9 @@ The VM implements the same closure idea with [`Cell`](../internal/object/cell.go
 | [`BreakStatement`](../ast/break_statement.go) | `Break` singleton |
 | [`ContinueStatement`](../ast/continue_statement.go) | `Continue` singleton |
 | [`ExportStatement`](../ast/export_statement.go) | Bind the name and record it as exported |
-| [`ImportStatement`](../ast/import_statement.go) | Run each file in an isolated environment and lift exports |
+| [`ImportStatement`](../ast/import_statement.go) | Run each source file or library in an isolated environment and lift exports |
+| [`ExternStatement`](../ast/extern_statement.go) | Bind the name as const to an extern marker resolved from the host table |
+| [`LibraryStatement`](../ast/meta_statement.go) / [`AppStatement`](../ast/meta_statement.go) / version / author | Record entry metadata on `lib.boq` or `app.boq` |
 | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Write a published `env` member |
 
 ### `let`, `const`, and assignment
@@ -398,6 +401,7 @@ sequenceDiagram
 |--------|----------------|
 | `Function` | Arity must match. New env encloses `fn.Env`. Parameters bind left to right. |
 | `Builtin` | Go function runs. A Go `nil` result becomes `Null`. |
+| `HostFunction` | Host Go function runs after Boq converts arguments to the declared signature. |
 | anything else | `Not a function: TYPE` |
 
 [`FunctionLiteral.Name`](../ast/function_literal.go) is filled by the parser for `let name = func...` and `const name = func...`. The compiler reads that field for recursive calls; see [compiler+bytecode.md](compiler+bytecode.md). Function calls in the evaluator resolve the callee by evaluating the function expression.
@@ -647,6 +651,12 @@ Builtin failures use a separate `newError` in [`builtin.go`](../internal/object/
 | `Continue` | `continue` | innermost `for`, which then runs post |
 | `Error` | failed eval | every caller that checks `isError` |
 
+## Host externs
+
+`extern name;` binds `name` as a constant extern marker. Identifier lookup resolves that marker through [`Context.Host`](../internal/evaluator/evaluator.go). A missing host symbol is `unresolved extern <name>`. Imported modules receive the same host table and must declare their own `extern`s. [`EvalWithHost`](../internal/evaluator/evaluator.go) is the entry that supplies the table.
+
+`import("math")` looks up `math` in the library directories given to the evaluator, evaluates that `lib.boq`, and lifts the library's exports. The evaluator loads library source. Bytecode caching stays on the VM and directory-build path.
+
 ## Builtins
 
 Builtin implementations live in [`internal/object/builtin.go`](../internal/object/builtin.go) as `object.Builtins`. The evaluator copies them into [`builtinFunctions`](../internal/evaluator/builtins.go) by name. The compiler registers the same slice by index. The VM loads a builtin with `OpGetBuiltin`.
@@ -729,6 +739,7 @@ Details of opcodes, frames, and the fetch loop belong in [compiler+bytecode.md](
 | [`internal/evaluator/builtins.go`](../internal/evaluator/builtins.go) | name map from evaluator to `object.Builtins` |
 | [`internal/evaluator/evaluator_test.go`](../internal/evaluator/evaluator_test.go) | expected values for expressions, scope, loops, builtins, recursion, first-class functions |
 | [`internal/evaluator/modules_test.go`](../internal/evaluator/modules_test.go) | `env`, `export`, `import`, return-inside-env, illegal export, missing import |
+| [`internal/evaluator/library_test.go`](../internal/evaluator/library_test.go) | `import("math")` evaluates a library given by path |
 | [`internal/object/object_test.go`](../internal/object/object_test.go) | `Type` / `Inspect` for runtime values, `Cell`, `Break`, `Continue`, `Env`; environment const / `Update` / `Has` |
 | [`internal/langtest/corpus_test.go`](../internal/langtest/corpus_test.go) | shared programs run on the evaluator and the VM |
 | [`internal/object/object.go`](../internal/object/object.go) | `Object` interface and type tags |

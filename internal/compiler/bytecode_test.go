@@ -1,10 +1,13 @@
 package compiler_test
 
 import (
+	"encoding/gob"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/bosley/boq/ast"
+	"github.com/bosley/boq/internal/code"
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/vm"
@@ -98,6 +101,89 @@ func TestBytecodeLoadMissing(t *testing.T) {
 	err := loaded.Load(filepath.Join(t.TempDir(), "missing.boqc"))
 	if err == nil {
 		t.Fatal("expected error loading missing bytecode")
+	}
+}
+
+func TestBytecodeLoadLegacyWithoutUnitFields(t *testing.T) {
+	program := parseProgram(t, `let x = 1 + 2; x`)
+	comp := compiler.New()
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+	original := comp.Bytecode()
+
+	path := filepath.Join(t.TempDir(), "legacy.boqc")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := gob.NewEncoder(file)
+	if err := enc.Encode(original.Instructions); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Encode(original.Constants); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var loaded compiler.Bytecode
+	if err := loaded.Load(path); err != nil {
+		t.Fatalf("load legacy: %s", err)
+	}
+	if loaded.NumLocals != 0 || loaded.Pages != nil || loaded.Exports != nil {
+		t.Fatalf("legacy defaults = %+v", loaded)
+	}
+
+	machine := vm.New(&loaded)
+	if err := machine.Run(); err != nil {
+		t.Fatalf("vm error: %s", err)
+	}
+	integer, ok := machine.LastPoppedStackElement().(*object.Integer)
+	if !ok || integer.Value != 3 {
+		t.Fatalf("expected 3, got %v", machine.LastPoppedStackElement())
+	}
+}
+
+func TestBytecodeLoadLegacyPageWithoutConstants(t *testing.T) {
+	type legacyPage struct {
+		Instructions code.Instructions
+		NumLocals    int
+		Exports      []compiler.Export
+	}
+
+	path := filepath.Join(t.TempDir(), "legacy-page.boqc")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := gob.NewEncoder(file)
+	if err := enc.Encode(code.Instructions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Encode([]object.Object{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Encode(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Encode([]legacyPage{{Instructions: code.Instructions{}, NumLocals: 0}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var loaded compiler.Bytecode
+	if err := loaded.Load(path); err != nil {
+		t.Fatalf("load legacy page: %s", err)
+	}
+	if len(loaded.Pages) != 1 {
+		t.Fatalf("pages = %d", len(loaded.Pages))
+	}
+	if loaded.Pages[0].Constants != nil {
+		t.Fatal("expected legacy page to keep a nil constant pool")
 	}
 }
 

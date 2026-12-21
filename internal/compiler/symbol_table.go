@@ -16,6 +16,7 @@ const (
 	BuiltinScope  SymbolScope = "BUILTIN"
 	FreeScope     SymbolScope = "FREE"
 	FunctionScope SymbolScope = "FUNCTION"
+	ExternScope   SymbolScope = "EXTERN"
 )
 
 // Symbol - Holds all the necessary info about a symbol - Name, Scope, Index, and
@@ -126,6 +127,18 @@ func (s *SymbolTable) DefineBuiltin(index int, name string) Symbol {
 	return symbol
 }
 
+// DefineExtern creates a constant host-symbol binding.
+func (s *SymbolTable) DefineExtern(index int, name string) Symbol {
+	symbol := Symbol{
+		Name:     name,
+		Index:    index,
+		Scope:    ExternScope,
+		Constant: true,
+	}
+	s.store[name] = symbol
+	return symbol
+}
+
 func (s *SymbolTable) defineFree(original Symbol) Symbol {
 	s.FreeSymbols = append(s.FreeSymbols, original)
 
@@ -173,7 +186,7 @@ func (s *SymbolTable) Resolve(name string) (Symbol, bool) {
 			return obj, true
 		}
 
-		if obj.Scope == GlobalScope || obj.Scope == BuiltinScope {
+		if obj.Scope == GlobalScope || obj.Scope == BuiltinScope || obj.Scope == ExternScope {
 			return obj, ok
 		}
 

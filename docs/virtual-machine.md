@@ -46,7 +46,8 @@ The VM receives a [`compiler.Bytecode`](../internal/compiler/bytecode.go) value:
 | `Instructions` | Byte stream for the main program |
 | `Constants` | Integers, floats, strings, and `CompiledFunction` objects |
 | `NumLocals` | Stack slots reserved for main-frame locals, such as `let` bindings inside a top-level `if` or `for` |
-| `Pages` | Compiled imported files, each with instructions, locals, and exports |
+| `Pages` | Compiled imported files or linked libraries, each with instructions, locals, exports, and an optional private constant pool |
+| `Exports` | Root names published by a library or app unit |
 
 ## How to run a program
 
@@ -58,6 +59,9 @@ Build and CLI details are in the project [README](../README.md) and [docs/readme
 | `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.New` and `Run`. Prints program `print` output |
 | `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.New` / `Run` path |
 | `go run ./cmd/boqc -c file.boq` | `boq.Program.Compile` and `Save`. The VM stays idle |
+| `go run ./cmd/boqc libdir` | Build the library, then run `tests/*.boq` on the VM |
+| `go run ./cmd/boqc -l libdir appdir` | Build the app with the given library, then `vm.New` and `Run` |
+| `go run ./cmd/boqc -v file.boq` | Same file run, with parse/compile/run stages on stderr |
 | `go run ./cmd/benchmark -engine=vm` | Time `boq.Program.Run` on a Fibonacci program and print `Result` |
 
 File execution in [`cmd/boqc/main.go`](../cmd/boqc/main.go):
@@ -71,7 +75,7 @@ if err := prog.Run(); err != nil {
 
 The REPL in [`internal/repl/repl.go`](../internal/repl/repl.go) keeps one globals slice of length `GlobalsSize` across lines and constructs the machine with `NewWithGlobalsState`. Tests in [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) compile snippets, call `Run`, and inspect `LastPoppedStackElement`. [`internal/langtest`](../internal/langtest/corpus_test.go) runs complete programs, the example files, and a `.boqc` round trip. [`internal/repl/repl_test.go`](../internal/repl/repl_test.go) feeds a scripted session that persists a `let` across lines and recovers from a parse error.
 
-Imported pages run with their own globals slice. Closures created while a page runs keep that slice, so exported functions still see the page's private globals after the importer resumes.
+Imported pages run with their own globals slice. Closures created while a page runs keep that slice and that page's constant pool, so exported functions still see the page's private globals and constants after the importer resumes. A linked library page also switches the VM onto that library's nested pages while the library initializes.
 
 ## Runtime objects
 
@@ -112,7 +116,7 @@ flowchart TB
 
 | Field | Meaning |
 |-------|---------|
-| `constants` | Constant pool copied from bytecode |
+| `constants` | Main constant pool copied from bytecode. The current closure may carry a page or library pool instead |
 | `stack` | Fixed array of `StackSize` (2048) object slots |
 | `sp` | Index of the next free stack slot. Top of stack is `stack[sp-1]` |
 | `globals` | Array of `GlobalsSize` (65536) slots, indexed by `OpGetGlobal` / `OpSetGlobal` |
@@ -249,8 +253,9 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpMakeEnv` | `uint16` n | pop n name/cell/const triples, push `Env` | |
 | `OpMember` | | pop name, pop env, push member | error if the name is private |
 | `OpSetMember` | | pop value, name, env, push value | error on private or const members |
-| `OpImport` | `uint16` page | | run the page with a fresh globals slice |
+| `OpImport` | `uint16` page | | run the page with a fresh globals slice and that page's constant pool |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
+| `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |
 
 `<` and `<=` are compiled as swapped operands plus `OpGreater` / `OpGreaterEqual`. `&&` and `||` are compiled as coerce-jumps. The VM implements `OpAnd` and `OpOr` when those bytes appear.
 
@@ -511,6 +516,8 @@ let makeCounter = func() {
 The inner assignment is `OpSetFree`. The outer `n` and the inner free slot share one cell.
 
 Builtin calls run in the current frame. `callBuiltin` slices the arguments, invokes the Go function, pops the arguments and the builtin, and pushes the result. A Go `nil` result becomes `Null`. `print` returns `nil`, so `print(...)` evaluates to `null`.
+
+Host functions loaded with `OpGetExtern` are called the same way. The public `boq` package converts arguments to the Go signature before the host function runs. A missing host symbol fails `Run` with `unresolved extern <name>`.
 
 ## Builtins
 

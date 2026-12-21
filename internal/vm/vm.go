@@ -42,6 +42,8 @@ type VM struct {
 	maxFramesUsed int // maximum stack tops used
 	pages         []compiler.Page
 	imported      *object.Env
+	externs       []string
+	host          map[string]object.Object
 }
 
 // New initializers and returns a pointer to a VM. It takes bytecode and sets the bytecode's instructions
@@ -51,7 +53,11 @@ func New(bytecode *compiler.Bytecode) *VM {
 		Instructions: bytecode.Instructions,
 		NumLocals:    bytecode.NumLocals,
 	}
-	mainClosure := &object.Closure{Fn: mainFn}
+	mainClosure := &object.Closure{
+		Fn:        mainFn,
+		Constants: bytecode.Constants,
+		Externs:   bytecode.Externs,
+	}
 	mainFrame := NewFrame(mainClosure, 0)
 
 	frames := make([]*Frame, MaxFrames)
@@ -65,7 +71,15 @@ func New(bytecode *compiler.Bytecode) *VM {
 		frames:      frames,
 		framesIndex: 1,
 		pages:       bytecode.Pages,
+		externs:     bytecode.Externs,
 	}
+}
+
+// NewWithExterns creates a VM that resolves declared extern names from host.
+func NewWithExterns(bytecode *compiler.Bytecode, host map[string]object.Object) *VM {
+	machine := New(bytecode)
+	machine.host = host
+	return machine
 }
 
 func (vm *VM) currentFrame() *Frame {
@@ -117,7 +131,7 @@ func (vm *VM) runFrames(minFrames int) error {
 		case code.OpConstant:
 			constIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
-			constant := vm.constants[constIndex]
+			constant := vm.currentConstants()[constIndex]
 			if integer, ok := constant.(*object.Integer); ok {
 				constant = &object.Integer{Value: integer.Value}
 			}
@@ -413,6 +427,13 @@ func (vm *VM) runFrames(minFrames int) error {
 			constIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
 			if err := vm.executeGetExport(int(constIndex)); err != nil {
+				return err
+			}
+
+		case code.OpGetExtern:
+			externIndex := code.ReadUint16(ins[ip+1:])
+			vm.currentFrame().ip += 2
+			if err := vm.executeGetExtern(int(externIndex)); err != nil {
 				return err
 			}
 		}
@@ -816,6 +837,8 @@ func (vm *VM) executeCall(numArgs int) error {
 		return vm.callClosure(callee, numArgs)
 	case *object.Builtin:
 		return vm.callBuiltin(callee, numArgs)
+	case *object.HostFunction:
+		return vm.callHostFunction(callee, numArgs)
 	default:
 		return fmt.Errorf("calling non-function and non-builtin")
 	}
@@ -846,7 +869,7 @@ func (vm *VM) callClosure(cl *object.Closure, numArgs int) error {
 }
 
 func (vm *VM) pushClosure(constIndex int, numFree int) error {
-	constant := vm.constants[constIndex]
+	constant := vm.currentConstants()[constIndex]
 
 	function, ok := constant.(*object.CompiledFunction)
 	if !ok {
@@ -860,7 +883,13 @@ func (vm *VM) pushClosure(constIndex int, numFree int) error {
 	}
 
 	vm.sp = vm.sp - numFree
-	closure := &object.Closure{Fn: function, Free: free, Globals: vm.currentGlobals()}
+	closure := &object.Closure{
+		Fn:        function,
+		Free:      free,
+		Globals:   vm.currentGlobals(),
+		Constants: vm.currentConstants(),
+		Externs:   vm.currentExterns(),
+	}
 
 	return vm.push(closure)
 }
@@ -877,6 +906,36 @@ func (vm *VM) callBuiltin(builtin *object.Builtin, numArgs int) error {
 	}
 
 	return nil
+}
+
+func (vm *VM) callHostFunction(fn *object.HostFunction, numArgs int) error {
+	args := vm.stack[vm.sp-numArgs : vm.sp]
+	result := fn.Fn(args...)
+	vm.sp = vm.sp - numArgs - 1
+
+	if result != nil {
+		vm.push(result)
+	} else {
+		vm.push(Null)
+	}
+
+	return nil
+}
+
+func (vm *VM) executeGetExtern(index int) error {
+	externs := vm.currentExterns()
+	if index < 0 || index >= len(externs) {
+		return fmt.Errorf("unknown extern %d", index)
+	}
+	name := externs[index]
+	if vm.host == nil {
+		return fmt.Errorf("unresolved extern %s", name)
+	}
+	val, ok := vm.host[name]
+	if !ok {
+		return fmt.Errorf("unresolved extern %s", name)
+	}
+	return vm.push(val)
 }
 
 func unwrapCell(obj object.Object) object.Object {
@@ -912,6 +971,24 @@ func (vm *VM) currentGlobals() []object.Object {
 		return cl.Globals
 	}
 	return vm.globals
+}
+
+func (vm *VM) currentConstants() []object.Object {
+	if cl := vm.currentFrame().closure; cl != nil && cl.Constants != nil {
+		return cl.Constants
+	}
+	return vm.constants
+}
+
+func (vm *VM) currentExterns() []string {
+	if cl := vm.currentFrame().closure; cl != nil && cl.Externs != nil {
+		return cl.Externs
+	}
+	return vm.externs
+}
+
+func (vm *VM) currentPages() []compiler.Page {
+	return vm.pages
 }
 
 func (vm *VM) setGlobal(index int, val object.Object) {
@@ -993,24 +1070,47 @@ func (vm *VM) executeSetMember() error {
 }
 
 func (vm *VM) executeImport(pageIndex int) error {
-	if pageIndex < 0 || pageIndex >= len(vm.pages) {
+	pages := vm.currentPages()
+	if pageIndex < 0 || pageIndex >= len(pages) {
 		return fmt.Errorf("unknown import page %d", pageIndex)
 	}
 
-	page := vm.pages[pageIndex]
+	page := pages[pageIndex]
 	globals := make([]object.Object, GlobalsSize)
 	fn := &object.CompiledFunction{
 		Instructions: page.Instructions,
 		NumLocals:    page.NumLocals,
 	}
-	cl := &object.Closure{Fn: fn, Globals: globals}
+
+	pageConstants := page.Constants
+	if pageConstants == nil {
+		pageConstants = vm.currentConstants()
+	}
+	pageExterns := page.Externs
+	if pageExterns == nil {
+		pageExterns = vm.currentExterns()
+	}
+
+	savedPages := vm.pages
+	if page.Kind == compiler.KindLibrary {
+		vm.pages = page.Pages
+	}
+
+	cl := &object.Closure{
+		Fn:        fn,
+		Globals:   globals,
+		Constants: pageConstants,
+		Externs:   pageExterns,
+	}
 
 	basePointer := vm.sp
 	frame := NewFrame(cl, basePointer)
 	vm.pushFrame(frame)
 	vm.sp = basePointer + page.NumLocals
 
-	if err := vm.runFrames(vm.framesIndex); err != nil {
+	err := vm.runFrames(vm.framesIndex)
+	vm.pages = savedPages
+	if err != nil {
 		return err
 	}
 
@@ -1033,7 +1133,7 @@ func (vm *VM) executeGetExport(constIndex int) error {
 	if vm.imported == nil {
 		return fmt.Errorf("no import exports available")
 	}
-	nameObj := vm.constants[constIndex]
+	nameObj := vm.currentConstants()[constIndex]
 	name, ok := nameObj.(*object.String)
 	if !ok {
 		return fmt.Errorf("export name must be a string")
@@ -1078,4 +1178,9 @@ func NewWithGlobalsState(bytecode *compiler.Bytecode, s []object.Object) *VM {
 	vm := New(bytecode)
 	vm.globals = s
 	return vm
+}
+
+// SetExterns attaches a host table used to resolve declared extern names.
+func (vm *VM) SetExterns(host map[string]object.Object) {
+	vm.host = host
 }

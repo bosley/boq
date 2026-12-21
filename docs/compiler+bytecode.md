@@ -22,7 +22,7 @@ Related layers: [lexing and parsing](lexing+parsing.md) produce the AST, [gramma
 
 ## Where compilation sits
 
-`boqc` is the default driver. A source file is parsed, compiled, and run on the VM. The tree-walking evaluator remains available to the REPL helpers and the benchmark, and is documented in [evaluator](evauator.md).
+`boqc` is the default driver. A source file, bytecode file, or app/library directory is compiled or loaded, then run on the VM. The tree-walking evaluator remains available to the REPL helpers and the benchmark, and is documented in [evaluator](evauator.md).
 
 ```mermaid
 flowchart LR
@@ -39,8 +39,9 @@ flowchart LR
 
 | Entry | How compilation starts | Next step |
 |-------|------------------------|-----------|
-| `boqc file.boq` | [`boq.Program`](../program.go) compiles through [`origin.FromFile`](../internal/origin/file_originator.go) | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
+| `boqc file.boq` | [`boq.Program`](../program.go) compiles through [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
 | `boqc -c file.boq` | Same compile path | [`Bytecode.Save`](../internal/compiler/bytecode.go) writes `.boqc` |
+| `boqc libdir` / `boqc -l libdir appdir` | [`build.BuildDir`](../internal/build/build.go) compiles the entry and links libraries given by `-l` | VM runs library tests or the app |
 | `boqc file.boqc` | [`boq.Program`](../program.go) loads with [`Bytecode.Load`](../internal/compiler/bytecode.go) | VM runs the loaded bytecode |
 | REPL line | Parse via [`origin.FromLine`](../internal/origin/line_originator.go), then [`compiler.NewWithState`](../internal/compiler/compiler.go) | VM with persisted globals |
 | Tests / benchmark | Tests use `compiler.New()` after parse. The VM benchmark uses [`boq.New().Source`](../builder.go) | VM or instruction assertions |
@@ -51,7 +52,7 @@ File and line originators always construct a fresh compiler. The REPL keeps one 
 sequenceDiagram
   participant CLI as boqc
   participant Prog as boq.Program
-  participant Origin as origin.FromFile
+  participant Origin as origin.FromFileWithLibraries
   participant Parser as parser.Parse
   participant Comp as compiler.Compiler
   participant VM as vm.VM
@@ -118,7 +119,7 @@ classDiagram
 | [`CompilationScope`](../internal/compiler/compiler.go) | Instruction buffer plus last/previous emitted opcodes, used to rewrite `OpPop` after expression statements inside `if` and function bodies |
 | [`SymbolTable`](../internal/compiler/symbol_table.go) | Maps names to scope + index; nested tables implement functions, blocks, and free variables |
 | [`loopContext`](../internal/compiler/compiler.go) | Collects forward `break` / `continue` jump sites for the innermost loop |
-| [`Bytecode`](../internal/compiler/bytecode.go) | Main instruction stream, constant pool, and main-frame local count |
+| [`Bytecode`](../internal/compiler/bytecode.go) | Main instruction stream, constant pool, main-frame local count, imported pages, declared extern names, root exports, and unit metadata |
 | [`object.CompiledFunction`](../internal/object/compiled_function.go) | Function body stored as a constant; `OpClosure` turns it into a runtime closure |
 
 `compiler.New()` seeds the global symbol table with every name in [`object.Builtins`](../internal/object/builtin.go):
@@ -188,7 +189,7 @@ Arrays compile each element, then `OpArray <count>`. Hashes sort keys by `key.St
 
 `env({...})` compiles as a nested zero-argument function so the body can capture outer locals. After the body runs, the compiler emits each exported name, its live cell, and a const flag, then `OpMakeEnv`. The VM calls that function immediately and leaves the namespace on the stack.
 
-`import` compiles each literal path to a [`Page`](../internal/compiler/bytecode.go) with its own instruction stream and export list. The importer emits `OpImport` and then `OpGetExport` plus a store for each lifted name.
+`import("file.boq")` compiles each source path to a [`Page`](../internal/compiler/bytecode.go) with its own instruction stream, constant pool, and export list. `import("math")` loads the library directory given for `math`, compiles or loads that unit, and stores it as a page with `Kind` `library`. The importer emits `OpImport` and then `OpGetExport` plus a store for each lifted name. An imported name may be re-exported from `lib.boq`.
 
 ### Operators
 
@@ -235,7 +236,9 @@ len([]);
 | [`ForStatement`](../ast/for_statement.go) | See [loops](#loops) |
 | [`BreakStatement`](../ast/break_statement.go) / [`ContinueStatement`](../ast/continue_statement.go) | Forward `OpJump` recorded on the current `loopContext` |
 | [`ExportStatement`](../ast/export_statement.go) | Bind like `let` / `const` and record the name as a module export |
-| [`ImportStatement`](../ast/import_statement.go) | Compile each file to a page, `OpImport`, then lift exports into current slots |
+| [`ImportStatement`](../ast/import_statement.go) | Compile each source file or library to a page, `OpImport`, then lift exports into current slots |
+| [`LibraryStatement`](../ast/meta_statement.go) / [`AppStatement`](../ast/meta_statement.go) / version / author | Record unit metadata on `lib.boq` or `app.boq` |
+| [`ExternStatement`](../ast/extern_statement.go) | Declare a const extern symbol and record the name on `Bytecode.Externs` |
 | [`MemberAssignStatement`](../ast/member_assign_statement.go) | Compile object, name, and value, then `OpSetMember` |
 
 Top-level `let x = 1; x = 2; x;` compiles to:
@@ -262,6 +265,7 @@ A [`Symbol`](../internal/compiler/symbol_table.go) is `{Name, Scope, Index, Cons
 | `GLOBAL` | Top-level `let` / `const` | `OpGetGlobal` | `OpSetGlobal` | `OpGetGlobalCell` |
 | `LOCAL` | Function parameter, function `let`/`const`, or block `let`/`const` | `OpGetLocal` | `OpSetLocal` | `OpGetLocalCell` |
 | `BUILTIN` | Predeclared builtin | `OpGetBuiltin` | compile error | `loadSymbol` fallback |
+| `EXTERN` | Host-injected name declared with `extern` | `OpGetExtern` | compile error `E0302` | `loadSymbol` fallback |
 | `FREE` | Name from an enclosing function | `OpGetFree` | `OpSetFree` | `OpGetFreeCell` |
 | `FUNCTION` | The current named function | `OpCurrentClosure` | compile error | `loadSymbol` fallback |
 
@@ -503,10 +507,17 @@ type Bytecode struct {
 	Instructions code.Instructions
 	Constants    []object.Object
 	NumLocals    int
+	Pages        []Page
+	Externs      []string
+	Exports      []Export
+	Kind         string
+	Name         string
+	Version      string
+	Author       string
 }
 ```
 
-`Save` writes four gob values in order: instructions, constants, `NumLocals`, and imported `Pages`. `Load` reads the same values. If an older file ends after constants, `Load` treats a trailing EOF as `NumLocals = 0` and no pages. Object types that gob must see are registered in [`object.init`](../internal/object/object.go).
+`Save` writes gob values in order: instructions, constants, `NumLocals`, imported `Pages`, `Externs`, root `Exports`, and unit metadata. `Load` reads the same values. If an older file ends after constants, `Load` treats a trailing EOF as `NumLocals = 0` and no pages. A page with no `Constants` uses the parent pool, which keeps older `.boqc` files runnable. Each newly compiled page and library unit carries its own constant pool. Object types that gob must see are registered in [`object.init`](../internal/object/object.go).
 
 The CLI writes `.boqc` next to the source unless `-o` is set. See the project [README](../README.md) for the driver flags.
 
@@ -563,6 +574,7 @@ Opcode numbers are `iota` values from [`internal/code/code.go`](../internal/code
 | 44 | `0x2c` | `OpSetMember` | — | yes | Pop value, name, and env; write member |
 | 45 | `0x2d` | `OpImport` | `uint16` page index | yes | Run an imported page and keep its exports |
 | 46 | `0x2e` | `OpGetExport` | `uint16` name constant | yes | Push a value from the last import |
+| 47 | `0x2f` | `OpGetExtern` | `uint16` extern index | yes | Push a host value for a declared extern |
 
 `&&` and `||` currently compile to the coerce-jump sequences above. The VM still executes `OpAnd` and `OpOr` if those bytes appear in a chunk.
 
@@ -579,6 +591,7 @@ Operand meanings at a glance:
 | `OpImport` | page index | Slot in `Bytecode.Pages` |
 | `OpGetExport` | name constant | Export name from the last `OpImport` |
 | `OpGetBuiltin` | index | Slot in `object.Builtins` |
+| `OpGetExtern` | index | Slot in `Bytecode.Externs` |
 | `OpArray` | count | Elements already on the stack |
 | `OpHash` | count | Stack slots, two per pair |
 | `OpCall` | argc | Arguments already on the stack above the callee |
@@ -674,7 +687,9 @@ Keys compile in `String()` order, so the pool is `"a"`, `1`, `"b"`, `2`, then `O
 | [`internal/compiler/compiler_test.go`](../internal/compiler/compiler_test.go) | Expected instruction sequences |
 | [`internal/compiler/modules_test.go`](../internal/compiler/modules_test.go) | `OpMakeEnv`, member opcodes, `OpImport` / `OpGetExport`, module compile errors, `NewWithState` |
 | [`internal/compiler/symbol_table_test.go`](../internal/compiler/symbol_table_test.go) | Define / resolve, const flags, `Has` |
-| [`internal/compiler/bytecode_test.go`](../internal/compiler/bytecode_test.go) | Save/load round trip |
+| [`internal/compiler/bytecode_test.go`](../internal/compiler/bytecode_test.go) | Save/load round trip and legacy `.boqc` files |
+| [`internal/compiler/library_test.go`](../internal/compiler/library_test.go) | Library metadata, root exports, and `import("math")` |
+| [`internal/build/build_test.go`](../internal/build/build_test.go) | Directory builds, cache reuse, and library tests |
 | [`internal/code/code_test.go`](../internal/code/code_test.go) | Encoding and `Instructions.String` |
 | [`internal/langtest/`](../internal/langtest/examples_test.go) | Example programs and `.boqc` round trip of a multi-file import |
 | [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI compile, `-c` / `-o`, load `.boqc`, missing file, parse error |

@@ -24,6 +24,8 @@ const (
 	ClosureObj          = "CLOSURE"
 	CellObj             = "CELL"
 	EnvObj              = "ENV"
+	HostFunctionObj     = "HOST_FUNCTION"
+	ExternObj           = "EXTERN"
 )
 
 // Object represents Boq's object system. Every value in Boq

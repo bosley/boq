@@ -35,14 +35,14 @@ The REPL uses the same renderer. REPL lines are tagged `<repl>`.
 
 | Stage | Numbered source diagnostics |
 |-------|-----------------------------|
-| Driver / source load | Yes, `E0001`–`E0006` |
+| Driver / source load | Yes, `E0001`–`E0010` |
 | Lex | Yes, `E0101`–`E0103` |
-| Parse | Yes, `E0201`–`E0211` |
-| Compile to bytecode | Yes, `E0301`–`E0315` |
+| Parse | Yes, `E0201`–`E0212` |
+| Compile to bytecode | Yes, `E0301`–`E0322` |
 | `.boqc` load | No |
 | VM runtime | No |
 
-The parser collects every lex and parse diagnostic. The compiler stops at the first compile error in a file. If an imported file fails, Boq prints the imported file’s diagnostics and an `E0315` note on the `import` statement.
+The parser collects every lex and parse diagnostic. The compiler stops at the first compile error in a file. If an imported `.boq` file fails, Boq prints the imported file’s diagnostics and an `E0315` note on the `import` statement. A library import reports `E0319`, `E0320`, `E0321`, or `E0322` on the `import` itself.
 
 ## Catalog
 
@@ -56,6 +56,10 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0004` | Cannot compile a bytecode file |
 | `E0005` | Failed to read source file |
 | `E0006` | Failed to write bytecode |
+| `E0007` | Directory has no `app.boq` or `lib.boq` |
+| `E0008` | Directory has both `app.boq` and `lib.boq` |
+| `E0009` | Library test failed |
+| `E0010` | Directory build failed for a reason other than library lookup, cycle, or name mismatch |
 
 ### Lex
 
@@ -80,6 +84,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0209` | Unexpected token |
 | `E0210` | `import` used as an expression |
 | `E0211` | Postfix `++` / `--` requires an identifier |
+| `E0212` | Malformed `library` / `app` / `version` / `author` directive |
 
 ### Compile
 
@@ -99,7 +104,14 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0312` | Import name collision |
 | `E0313` | Circular import |
 | `E0314` | Cannot read imported file |
-| `E0315` | Imported file failed to compile |
+| `E0315` | Imported `.boq` source file failed to compile |
+| `E0316` | Directive outside an entry file, or a duplicate `library` / `app` / `version` / `author` |
+| `E0317` | Missing required library or app metadata |
+| `E0318` | Library has no exports |
+| `E0319` | Unknown library import; the build was not given that library |
+| `E0320` | Library name mismatch |
+| `E0321` | Library cycle |
+| `E0322` | Library failed to compile |
 
 ## Pipeline
 

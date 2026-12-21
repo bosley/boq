@@ -344,7 +344,7 @@ func TestFloatLiterals(t *testing.T) {
 }
 
 func TestEnvExportImportAndPeriod(t *testing.T) {
-	l := New(`env export import obj.member .5`)
+	l := New(`env export import extern library app version author obj.member .5`)
 
 	tests := []struct {
 		expectedType    token.Type
@@ -353,6 +353,11 @@ func TestEnvExportImportAndPeriod(t *testing.T) {
 		{token.Env, "env"},
 		{token.Export, "export"},
 		{token.Import, "import"},
+		{token.Extern, "extern"},
+		{token.Library, "library"},
+		{token.App, "app"},
+		{token.Version, "version"},
+		{token.Author, "author"},
 		{token.Identifier, "obj"},
 		{token.Period, "."},
 		{token.Identifier, "member"},

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bosley/boq"
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/origin"
 	"github.com/bosley/boq/internal/vm"
@@ -126,6 +127,81 @@ func TestExamplePrograms(t *testing.T) {
 				t.Fatalf("error = %q, want %q", got.Err, tt.wantError)
 			}
 		})
+	}
+}
+
+func TestExampleLibraryAndApp(t *testing.T) {
+	root := repoRoot(t)
+	mathLib := filepath.Join(root, "examples", "libs", "math")
+
+	lib, err := boq.New().Dir(mathLib).Build()
+	if err != nil {
+		t.Fatalf("library build: %s", err)
+	}
+	libOut := CapturePrint(t, func() {
+		err = lib.Run()
+	})
+	if err != nil {
+		t.Fatalf("library run: %s", err)
+	}
+	if libOut != "5\n12\n" {
+		t.Fatalf("library stdout = %q", libOut)
+	}
+
+	demo, err := boq.New().Dir(filepath.Join(root, "examples", "demo")).Build()
+	if err != nil {
+		t.Fatalf("demo build: %s", err)
+	}
+	demoOut := CapturePrint(t, func() {
+		err = demo.Run()
+	})
+	if err != nil {
+		t.Fatalf("demo run: %s", err)
+	}
+	if demoOut != "Hello, Ada!\n" {
+		t.Fatalf("demo stdout = %q", demoOut)
+	}
+
+	app, err := boq.New().Dir(filepath.Join(root, "examples", "app")).Library(mathLib).Build()
+	if err != nil {
+		t.Fatalf("app build: %s", err)
+	}
+	appOut := CapturePrint(t, func() {
+		err = app.Run()
+	})
+	if err != nil {
+		t.Fatalf("app run: %s", err)
+	}
+	if appOut != "5\n12\n" {
+		t.Fatalf("app stdout = %q", appOut)
+	}
+}
+
+func TestExampleInteropHost(t *testing.T) {
+	root := repoRoot(t)
+	prog, err := boq.New().
+		File(filepath.Join(root, "examples", "interop", "script.boq")).
+		Library(filepath.Join(root, "examples", "interop", "math")).
+		Extern("greet", func(name string) string { return "hello, " + name }).
+		Extern("add", func(a, b int64) int64 { return a + b }).
+		Extern("appName", "interop").
+		Extern("retries", 3).
+		Extern("names", []string{"boq", "host"}).
+		Extern("lookup", func(values map[string]int64, key string) int64 { return values[key] }).
+		Build()
+	if err != nil {
+		t.Fatalf("interop build: %s", err)
+	}
+	var runErr error
+	stdout := CapturePrint(t, func() {
+		runErr = prog.Run()
+	})
+	if runErr != nil {
+		t.Fatalf("interop run: %s", runErr)
+	}
+	want := "hello, josh\n5\ninterop\n3\n[boq, host]\n7\n5\n"
+	if stdout != want {
+		t.Fatalf("interop stdout = %q, want %q", stdout, want)
 	}
 }
 

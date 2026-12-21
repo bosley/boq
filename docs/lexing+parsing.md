@@ -66,7 +66,7 @@ sequenceDiagram
   Parse-->>Caller: RootNode, diagnostics
 ```
 
-The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFile`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Both call `parser.Parse`.
+The CLI and REPL go through [`internal/origin`](../internal/origin/origin.go). File runs use [`FromFileWithLibraries`](../internal/origin/file_originator.go); the REPL uses [`FromLine`](../internal/origin/line_originator.go). Directory builds parse `lib.boq` or `app.boq` through [`internal/build`](../internal/build/build.go). Both call `parser.Parse`.
 
 ## Object interplay
 
@@ -321,6 +321,11 @@ Types and spellings come from [`token/token.go`](../token/token.go). `Token.Type
 | `env` | `Env` | `ENV` |
 | `export` | `Export` | `EXPORT` |
 | `import` | `Import` | `IMPORT` |
+| `extern` | `Extern` | `EXTERN` |
+| `library` | `Library` | `LIBRARY` |
+| `app` | `App` | `APP` |
+| `version` | `Version` | `VERSION` |
+| `author` | `Author` | `AUTHOR` |
 
 ## Parser
 
@@ -398,6 +403,11 @@ sequenceDiagram
 | `FOR` | next must be `(` | `parseForStatement` | `ForStatement` |
 | `EXPORT` | next is identifier or `const` | `parseExportStatement` | `ExportStatement` |
 | `IMPORT` | next must be `(` | `parseImportStatement` | `ImportStatement` |
+| `EXTERN` | next must be identifier | `parseExternStatement` | `ExternStatement` |
+| `LIBRARY` | next must be a string | `parseLibraryStatement` | `LibraryStatement` |
+| `APP` | next must be a string | `parseAppStatement` | `AppStatement` |
+| `VERSION` | next must be a string | `parseVersionStatement` | `VersionStatement` |
+| `AUTHOR` | next must be a string | `parseAuthorStatement` | `AuthorStatement` |
 | `IDENTIFIER` | peek is `=` | `parseAssignStatement` | `AssignStatement` |
 | `IDENTIFIER` | peek is anything else | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
 | any other token | none | `parseExprStatement` | `ExpressionStatement` or `MemberAssignStatement` |
@@ -564,6 +574,11 @@ flowchart TD
 | `ContinueStatement` | [`ast/continue_statement.go`](../ast/continue_statement.go) | `Token` |
 | `ExportStatement` | [`ast/export_statement.go`](../ast/export_statement.go) | `Token`, `Name`, `Value`, `Constant` |
 | `ImportStatement` | [`ast/import_statement.go`](../ast/import_statement.go) | `Token`, `Paths []*StringLiteral` |
+| `ExternStatement` | [`ast/extern_statement.go`](../ast/extern_statement.go) | `Token`, `Name *Identifier` |
+| `LibraryStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Name string` |
+| `AppStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Name string` |
+| `VersionStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Value string` |
+| `AuthorStatement` | [`ast/meta_statement.go`](../ast/meta_statement.go) | `Token`, `Value string` |
 | `MemberAssignStatement` | [`ast/member_assign_statement.go`](../ast/member_assign_statement.go) | `Token`, `Object`, `Member`, `Value` |
 
 ### Expression nodes
@@ -643,7 +658,7 @@ flowchart TD
 
 | Path | Parse entry | Next step |
 |------|-------------|-----------|
-| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFile`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
+| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFileWithLibraries`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
 | REPL [`internal/repl`](../internal/repl/repl.go) | [`origin.FromLine`](../internal/origin/line_originator.go) → `parser.Parse` | `compiler.NewWithState` then VM; last popped value is printed |
 | [`cmd/benchmark`](../cmd/benchmark/main.go) `-engine vm` | [`boq.New().Source`](../builder.go) | compile then VM through `boq.Program` |
 | benchmark `-engine eval` | same parse | [`evaluator.Eval`](../internal/evaluator/evaluator.go) |
@@ -658,8 +673,8 @@ Originators stop when `parser.Parse` returns any error. `ParseProgram` can still
 | File | What it covers |
 |------|----------------|
 | [`lexer/lexer_test.go`](../lexer/lexer_test.go) | Token types, literals, 1-based lines, comments, `for` / `break` / `continue`, floats, illegal `&` and `\|`, unterminated strings, `5.`, identifier `x1` |
-| [`parser/parser_test.go`](../parser/parser_test.go) | Statements, expressions, precedence strings, arrays, hashes, indexes, calls, `Parse` helper errors, documented invalid syntax |
-| [`ast/ast_test.go`](../ast/ast_test.go) | `TokenLiteral` and `String` for each node type, including `env`, `export`, `import`, and member nodes |
+| [`parser/parser_test.go`](../parser/parser_test.go) | Statements, expressions, precedence strings, arrays, hashes, indexes, calls, `Parse` helper errors, documented invalid syntax, and `library` / `app` / `version` / `author` |
+| [`ast/ast_test.go`](../ast/ast_test.go) | `TokenLiteral` and `String` for each node type, including `env`, `export`, `import`, metadata, and member nodes |
 | [`internal/origin/origin_test.go`](../internal/origin/origin_test.go) | File load, parse errors, compile errors such as assigning to a `const`, successful AST and bytecode |
 
 Run them with `go test ./lexer ./parser ./ast ./internal/origin` or `make test`. Full-program coverage lives in [`internal/langtest`](../internal/langtest/corpus_test.go): a shared corpus on the VM and evaluator, golden runs of [`examples/`](../examples/), and a `.boqc` round trip. CLI subprocess tests are in [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go). The REPL session is in [`internal/repl/repl_test.go`](../internal/repl/repl_test.go).

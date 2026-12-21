@@ -1,0 +1,9 @@
+library "math";
+version "0.1.0";
+author "Boq";
+
+import("add.boq");
+import("mul.boq");
+
+export add = add;
+export mul = mul;

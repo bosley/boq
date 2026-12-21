@@ -1,0 +1,8 @@
+app "application-example";
+version "0.1.0";
+author "Boq";
+
+import("math");
+
+print(add(2, 3));
+print(mul(3, 4));

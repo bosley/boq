@@ -1,0 +1,4 @@
+import("math");
+
+print(add(2, 3));
+print(mul(3, 4));

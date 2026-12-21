@@ -17,5 +17,9 @@
 # vendor/
 
 dist/
-build/
+# Make / local binary output at the repo root. Do not ignore internal/build.
+/build/
+# Boq app and library unit artifacts.
+examples/**/build/
+*.boqc
 todo.md
