@@ -3,8 +3,8 @@ package evaluator
 import (
 	"testing"
 
+	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/lexer"
-	"github.com/bosley/boq/object"
 	"github.com/bosley/boq/parser"
 )
 

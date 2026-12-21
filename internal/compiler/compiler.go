@@ -5,8 +5,8 @@ import (
 	"sort"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/code"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/object"
 )
 
 // EmittedInstruction represents an instruction through an opcode and it's position

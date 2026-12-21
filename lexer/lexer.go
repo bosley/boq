@@ -1,3 +1,4 @@
+// Package lexer tokenizes Boq source code.
 package lexer
 
 import (

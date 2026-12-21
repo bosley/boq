@@ -8,6 +8,24 @@ import (
 	"github.com/bosley/boq/lexer"
 )
 
+func TestParse(t *testing.T) {
+	program, errs := Parse("let x = 1 + 2;")
+	if len(errs) != 0 {
+		t.Fatalf("Parse returned errors: %v", errs)
+	}
+	if program == nil {
+		t.Fatal("Parse returned nil program")
+	}
+	if got := program.String(); got != "let x = (1 + 2);" {
+		t.Fatalf("program.String() = %q, want %q", got, "let x = (1 + 2);")
+	}
+
+	_, errs = Parse("let x = ;")
+	if len(errs) == 0 {
+		t.Fatal("expected parse errors for invalid source")
+	}
+}
+
 func TestLetStatements(t *testing.T) {
 	tests := []struct {
 		input              string

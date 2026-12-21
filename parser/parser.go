@@ -1,3 +1,4 @@
+// Package parser parses Boq source into an AST.
 package parser
 
 import (
@@ -64,6 +65,13 @@ type Parser struct {
 	prefixParseFuncs  map[token.Type]prefixParseFunc
 	infixParseFuncs   map[token.Type]infixParseFunc
 	postfixParseFuncs map[token.Type]postfixParseFunc
+}
+
+// Parse lexes and parses Boq source. The returned AST may be partial when
+// the error list is non-empty.
+func Parse(input string) (*ast.RootNode, []string) {
+	p := New(lexer.New(input))
+	return p.ParseProgram(), p.Errors()
 }
 
 // New takes a Lexer, creates a Parser with that Lexer, sets the current and

@@ -1,10 +1,10 @@
 package origin
 
 import (
+	"os"
+
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/kit"
-	"github.com/bosley/boq/lexer"
+	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/parser"
 )
 
@@ -23,9 +23,10 @@ type fileOrigin struct {
 var _ Originator = (*fileOrigin)(nil)
 
 func (x *fileOrigin) load() string {
-	result, err := kit.ReadFile(x.path)
+	result, err := os.ReadFile(x.path)
 	if err != nil {
 		x.errors = append(x.errors, err.Error())
+		return ""
 	}
 	return string(result)
 }
@@ -40,10 +41,9 @@ func (x *fileOrigin) Ast() *ast.RootNode {
 		return nil
 	}
 
-	y := parser.New(lexer.New(src))
-	result := y.ParseProgram()
-	if len(y.Errors()) > 0 {
-		x.errors = append(x.errors, y.Errors()...)
+	result, errs := parser.Parse(src)
+	if len(errs) > 0 {
+		x.errors = append(x.errors, errs...)
 		return nil
 	}
 	return result
@@ -68,5 +68,6 @@ func (x *fileOrigin) Errors() []string {
 }
 
 func (x *fileOrigin) Ready() bool {
-	return kit.FileExists(x.path)
+	info, err := os.Stat(x.path)
+	return err == nil && !info.IsDir()
 }

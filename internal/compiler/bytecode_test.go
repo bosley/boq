@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
+	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/vm"
 	"github.com/bosley/boq/lexer"
-	"github.com/bosley/boq/object"
 	"github.com/bosley/boq/parser"
-	"github.com/bosley/boq/vm"
 )
 
 func TestBytecodeSaveLoadRoundTrip(t *testing.T) {

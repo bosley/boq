@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/kit"
-	"github.com/bosley/boq/origin"
-	"github.com/bosley/boq/repl"
-	"github.com/bosley/boq/vm"
+	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/origin"
+	"github.com/bosley/boq/internal/repl"
+	"github.com/bosley/boq/internal/vm"
 )
 
 func main() {
@@ -69,7 +68,7 @@ func compileSource(path string) compiler.Bytecode {
 }
 
 func runBytecodeFile(path string) {
-	if !kit.FileExists(path) {
+	if !fileExists(path) {
 		fail("file not found: %s", path)
 	}
 
@@ -108,4 +107,9 @@ func failErrors(errs []string) {
 func fail(format string, args ...interface{}) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }

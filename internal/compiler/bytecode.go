@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/bosley/boq/code"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/object"
 )
 
 // Bytecode contains the Instructions our Compiler generated and the Constants the

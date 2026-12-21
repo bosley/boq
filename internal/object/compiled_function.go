@@ -3,7 +3,7 @@ package object
 import (
 	"fmt"
 
-	"github.com/bosley/boq/code"
+	"github.com/bosley/boq/internal/code"
 )
 
 // CompiledFunction holds the instructions we get from the compilation of a function

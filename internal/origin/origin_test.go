@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/bosley/boq/vm"
+	"github.com/bosley/boq/internal/vm"
 )
 
 func TestFromFileMissing(t *testing.T) {

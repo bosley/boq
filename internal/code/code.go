@@ -170,7 +170,7 @@ var definitions = map[Opcode]*Definition{
 	// can find the *object.CompiledFunction that's to be converted into a closure. It's two bytes wide because
 	// the operand of OpConstant is also two bytes wide. The second operand, one byte wide, specifies how many
 	// free variables sit on the stack and need to be transferred to the about-to-be-created closure.
-	OpClosure:        {"OpClosure", []int{2, 1}},
+	OpClosure:             {"OpClosure", []int{2, 1}},
 	OpGetFree:             {"OpGetFree", []int{1}},
 	OpCurrentClosure:      {"OpCurrentClosure", []int{}},
 	OpJumpNotTruthyCoerce: {"OpJumpNotTruthyCoerce", []int{2}},

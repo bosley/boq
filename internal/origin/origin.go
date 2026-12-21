@@ -2,7 +2,7 @@ package origin
 
 import (
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
+	"github.com/bosley/boq/internal/compiler"
 )
 
 // Something that produces/ contains source code that can be compiled

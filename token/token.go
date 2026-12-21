@@ -1,3 +1,4 @@
+// Package token defines the lexical tokens of the Boq language.
 package token
 
 // Define all of monkey's tokens

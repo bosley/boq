@@ -1,3 +1,4 @@
+// Package ast defines the Boq abstract syntax tree.
 package ast
 
 import (

@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/object"
 )
 
 // No need to create new true/false or null objects every time we encounter one, they will

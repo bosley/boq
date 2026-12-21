@@ -3,9 +3,9 @@ package vm
 import (
 	"fmt"
 
-	"github.com/bosley/boq/code"
-	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/object"
 )
 
 // StackSize is an integer defining the size of our stack

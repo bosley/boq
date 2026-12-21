@@ -2,8 +2,7 @@ package origin
 
 import (
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/lexer"
+	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/parser"
 )
 
@@ -26,10 +25,9 @@ func (x *lineOrigin) Reset() {
 }
 
 func (x *lineOrigin) Ast() *ast.RootNode {
-	y := parser.New(lexer.New(x.data))
-	result := y.ParseProgram()
-	if len(y.Errors()) > 0 {
-		x.errors = append(x.errors, y.Errors()...)
+	result, errs := parser.Parse(x.data)
+	if len(errs) > 0 {
+		x.errors = append(x.errors, errs...)
 		return nil
 	}
 	return result

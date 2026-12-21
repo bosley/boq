@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/bosley/boq/ast"
-	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/evaluator"
-	"github.com/bosley/boq/object"
-	"github.com/bosley/boq/origin"
-	"github.com/bosley/boq/vm"
+	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq/internal/evaluator"
+	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/origin"
+	"github.com/bosley/boq/internal/vm"
 )
 
 // Oops ...need I explain?

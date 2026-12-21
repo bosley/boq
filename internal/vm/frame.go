@@ -1,8 +1,8 @@
 package vm
 
 import (
-	"github.com/bosley/boq/code"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/code"
+	"github.com/bosley/boq/internal/object"
 )
 
 // Frame - Data structure that holds execution-relevant information. Short for "call frame" or "stack frame"

@@ -1,7 +1,7 @@
 package evaluator
 
 import (
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/internal/object"
 )
 
 var builtinFunctions = map[string]*object.Builtin{
