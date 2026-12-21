@@ -292,6 +292,31 @@ func TestForKeyword(t *testing.T) {
 	}
 }
 
+func TestBreakAndContinueKeywords(t *testing.T) {
+	l := New("break; continue;")
+
+	tests := []struct {
+		expectedType    token.Type
+		expectedLiteral string
+	}{
+		{token.Break, "break"},
+		{token.Semicolon, ";"},
+		{token.Continue, "continue"},
+		{token.Semicolon, ";"},
+		{token.EOF, ""},
+	}
+
+	for i, tt := range tests {
+		tok := l.NextToken()
+		if tok.Type != tt.expectedType {
+			t.Fatalf("tests[%d] - tokentype wrong. Expected: %q, Got: %q", i, tt.expectedType, tok.Type)
+		}
+		if tok.Literal != tt.expectedLiteral {
+			t.Fatalf("tests[%d] - literal wrong. Expected: %q, Got: %q", i, tt.expectedLiteral, tok.Literal)
+		}
+	}
+}
+
 func TestIllegalAmpersandAndPipe(t *testing.T) {
 	l := New("& |")
 

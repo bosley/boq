@@ -148,6 +148,26 @@ func TestForStatement(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatal("expected parse errors for for-loop missing initializer semicolon")
 	}
+
+	input = `for (let x = 0; x < 3; x++) { break; continue; }`
+	l = lexer.New(input)
+	p = New(l)
+	program = p.ParseProgram()
+	checkParserErrors(t, p)
+
+	stmt, ok = program.Statements[0].(*ast.ForStatement)
+	if !ok {
+		t.Fatalf("break/continue for parsed as %T, want *ast.ForStatement", program.Statements[0])
+	}
+	if len(stmt.Body.Statements) != 2 {
+		t.Fatalf("for body does not contain 2 statements. Got: %d", len(stmt.Body.Statements))
+	}
+	if _, ok := stmt.Body.Statements[0].(*ast.BreakStatement); !ok {
+		t.Fatalf("for body statement 0 is %T, want *ast.BreakStatement", stmt.Body.Statements[0])
+	}
+	if _, ok := stmt.Body.Statements[1].(*ast.ContinueStatement); !ok {
+		t.Fatalf("for body statement 1 is %T, want *ast.ContinueStatement", stmt.Body.Statements[1])
+	}
 }
 
 func TestAssignStatements(t *testing.T) {

@@ -10,9 +10,11 @@ import (
 // No need to create new true/false or null objects every time we encounter one, they will
 // be the same. Let's reference them instead
 var (
-	True  = &object.Boolean{Value: true}
-	False = &object.Boolean{Value: false}
-	Null  = &object.Null{}
+	True     = &object.Boolean{Value: true}
+	False    = &object.Boolean{Value: false}
+	Null     = &object.Null{}
+	Break    = &object.Break{}
+	Continue = &object.Continue{}
 )
 
 // Eval takes an ast.Node (starting with the RootNode) and traverses the AST.
@@ -36,6 +38,12 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 			return val
 		}
 		return &object.ReturnValue{Value: val}
+
+	case *ast.BreakStatement:
+		return Break
+
+	case *ast.ContinueStatement:
+		return Continue
 
 	case *ast.LetStatement:
 		val := Eval(node.Value, env)
@@ -165,6 +173,10 @@ func evalRootNode(rootNode *ast.RootNode, env *object.Environment) object.Object
 			return result.Value
 		case *object.Error:
 			return result
+		case *object.Break:
+			return newError("break outside of loop")
+		case *object.Continue:
+			return newError("continue outside of loop")
 		}
 	}
 
@@ -179,7 +191,7 @@ func evalBlockStmt(block *ast.BlockStatement, env *object.Environment) object.Ob
 
 		if result != nil {
 			rt := result.Type()
-			if rt == object.ReturnValueObj || rt == object.ErrorObj {
+			if rt == object.ReturnValueObj || rt == object.ErrorObj || rt == object.BreakObj || rt == object.ContinueObj {
 				return result
 			}
 		}
@@ -379,6 +391,9 @@ func evalForStatement(node *ast.ForStatement, env *object.Environment) object.Ob
 			if rt == object.ReturnValueObj || rt == object.ErrorObj {
 				return bodyResult
 			}
+			if rt == object.BreakObj {
+				return Null
+			}
 		}
 
 		postResult := Eval(node.Post, loopEnv)
@@ -555,6 +570,14 @@ func applyFunction(function object.Object, args []object.Object, line int) objec
 		}
 		extendedEnv := extendFunctionEnv(fn, args)
 		evaluated := Eval(fn.Body, extendedEnv)
+		if evaluated != nil {
+			switch evaluated.Type() {
+			case object.BreakObj:
+				return newError("break outside of loop")
+			case object.ContinueObj:
+				return newError("continue outside of loop")
+			}
+		}
 		return unwrapReturnValue(evaluated)
 	case *object.Builtin:
 		if result := fn.Fn(args...); result != nil {

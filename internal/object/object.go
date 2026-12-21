@@ -11,6 +11,8 @@ const (
 	BooleanObj          = "BOOLEAN"
 	NullObj             = "NULL"
 	ReturnValueObj      = "RETURN_VALUE"
+	BreakObj            = "BREAK"
+	ContinueObj         = "CONTINUE"
 	ErrorObj            = "ERROR"
 	FunctionObj         = "FUNCTION"
 	StringObj           = "STRING"
@@ -34,6 +36,8 @@ func init() {
 	gob.Register(&Boolean{})
 	gob.Register(&Null{})
 	gob.Register(&ReturnValue{})
+	gob.Register(&Break{})
+	gob.Register(&Continue{})
 	gob.Register(&Error{})
 	gob.Register(&Function{})
 	gob.Register(&String{})

@@ -51,6 +51,8 @@ const (
 	Else     = "ELSE"
 	Return   = "RETURN"
 	For      = "FOR"
+	Break    = "BREAK"
+	Continue = "CONTINUE"
 )
 
 // Type is a type alias for a string
@@ -64,15 +66,17 @@ type Token struct {
 }
 
 var keywords = map[string]Type{
-	"func":   Function,
-	"let":    Let,
-	"const":  Const,
-	"true":   True,
-	"false":  False,
-	"if":     If,
-	"else":   Else,
-	"return": Return,
-	"for":    For,
+	"func":     Function,
+	"let":      Let,
+	"const":    Const,
+	"true":     True,
+	"false":    False,
+	"if":       If,
+	"else":     Else,
+	"return":   Return,
+	"for":      For,
+	"break":    Break,
+	"continue": Continue,
 }
 
 // LookupIdentifier checks our keywords map for the scanned keyword. If it finds one, then

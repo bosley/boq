@@ -181,6 +181,76 @@ func TestForLoops(t *testing.T) {
 			}
 			n;
 		`, 3},
+		{`
+			let i = 0;
+			for (i = 0; i < 10; i = i + 1) {
+				if (i == 3) {
+					break;
+				}
+			}
+			i;
+		`, 3},
+		{`
+			let sum = 0;
+			for (let i = 0; i < 5; i = i + 1) {
+				if (i == 2) {
+					continue;
+				}
+				sum = sum + i;
+			}
+			sum;
+		`, 8},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						break;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 3},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						continue;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 6},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				if (i == 1) {
+					continue;
+				}
+				for (let j = 0; j < 2; j = j + 1) {
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 4},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						continue;
+					}
+					if (i == 2) {
+						break;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 4},
 	}
 
 	runVMTests(t, tests)
@@ -192,6 +262,32 @@ func TestForLoops(t *testing.T) {
 	comp := compiler.New()
 	if err := comp.Compile(program); err == nil {
 		t.Fatal("expected compiler error for loop binding used after the loop")
+	}
+
+	for _, input := range []string{
+		"break;",
+		"continue;",
+		"if (true) { break; }",
+		`
+			let f = func() {
+				break;
+			};
+			for (let i = 0; i < 3; i = i + 1) {
+				f();
+			}
+		`,
+		`
+			let f = func() {
+				continue;
+			};
+			f();
+		`,
+	} {
+		program := parse(input)
+		comp := compiler.New()
+		if err := comp.Compile(program); err == nil {
+			t.Fatalf("expected compiler error for %q", input)
+		}
 	}
 }
 

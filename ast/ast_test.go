@@ -535,6 +535,32 @@ func TestForStatement(t *testing.T) {
 	}
 }
 
+func TestBreakStatement(t *testing.T) {
+	stmt := &BreakStatement{
+		Token: token.Token{Type: token.Break, Literal: "break"},
+	}
+
+	if stmt.TokenLiteral() != "break" {
+		t.Errorf("Wrong TokenLiteral for BreakStatement. Expected: 'break'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "break;" {
+		t.Errorf("Wrong String representation for BreakStatement. Expected: 'break;'. Got: %s", stmt.String())
+	}
+}
+
+func TestContinueStatement(t *testing.T) {
+	stmt := &ContinueStatement{
+		Token: token.Token{Type: token.Continue, Literal: "continue"},
+	}
+
+	if stmt.TokenLiteral() != "continue" {
+		t.Errorf("Wrong TokenLiteral for ContinueStatement. Expected: 'continue'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "continue;" {
+		t.Errorf("Wrong String representation for ContinueStatement. Expected: 'continue;'. Got: %s", stmt.String())
+	}
+}
+
 func TestStringLiteral(t *testing.T) {
 	sl := &StringLiteral{
 		Token: token.Token{Type: token.String, Literal: "this string is so literal"},

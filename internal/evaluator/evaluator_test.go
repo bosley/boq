@@ -368,6 +368,96 @@ func TestForLoops(t *testing.T) {
 			for (let x = 1; x < 2; x = x + 1) { }
 			x;
 		`, "Line 3: Identifier not found: x"},
+		{`
+			let i = 0;
+			for (i = 0; i < 10; i = i + 1) {
+				if (i == 3) {
+					break;
+				}
+			}
+			i;
+		`, 3},
+		{`
+			let sum = 0;
+			for (let i = 0; i < 5; i = i + 1) {
+				if (i == 2) {
+					continue;
+				}
+				sum = sum + i;
+			}
+			sum;
+		`, 8},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						break;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 3},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						continue;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 6},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				if (i == 1) {
+					continue;
+				}
+				for (let j = 0; j < 2; j = j + 1) {
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 4},
+		{`
+			let hits = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				for (let j = 0; j < 3; j = j + 1) {
+					if (j == 1) {
+						continue;
+					}
+					if (i == 2) {
+						break;
+					}
+					hits = hits + 1;
+				}
+			}
+			hits;
+		`, 4},
+		{`break;`, "break outside of loop"},
+		{`continue;`, "continue outside of loop"},
+		{`if (true) { break; }`, "break outside of loop"},
+		{`
+			let f = func() {
+				break;
+			};
+			let n = 0;
+			for (let i = 0; i < 3; i = i + 1) {
+				f();
+				n = n + 1;
+			}
+			n;
+		`, "break outside of loop"},
+		{`
+			let f = func() {
+				continue;
+			};
+			f();
+		`, "continue outside of loop"},
 	}
 
 	for _, tt := range tests {

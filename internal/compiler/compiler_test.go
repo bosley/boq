@@ -1450,6 +1450,42 @@ func TestForLoops(t *testing.T) {
 	if !foundJump {
 		t.Fatal("expected compiled for-loop to emit OpJump")
 	}
+
+	input = `
+		for (let x = 0; x < 3; x = x + 1) {
+			if (x == 1) {
+				continue;
+			}
+			if (x == 2) {
+				break;
+			}
+		}
+	`
+	program = parse(input)
+	compiler = New()
+	if err := compiler.Compile(program); err != nil {
+		t.Fatalf("compiler error for loop with break/continue: %s", err)
+	}
+
+	for _, input := range []string{
+		"break;",
+		"continue;",
+		"if (true) { continue; }",
+		`
+			for (let x = 0; x < 1; x = x + 1) {
+				let f = func() {
+					break;
+				};
+				f();
+			}
+		`,
+	} {
+		program := parse(input)
+		compiler := New()
+		if err := compiler.Compile(program); err == nil {
+			t.Fatalf("expected compiler error for %q", input)
+		}
+	}
 }
 
 func TestBlockScopeLocals(t *testing.T) {
