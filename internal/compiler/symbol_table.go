@@ -18,11 +18,13 @@ const (
 	FunctionScope SymbolScope = "FUNCTION"
 )
 
-// Symbol - Holds all the necessary info about a symbol - Name, Scope, and Index
+// Symbol - Holds all the necessary info about a symbol - Name, Scope, Index, and
+// whether the binding is constant.
 type Symbol struct {
-	Name  string
-	Scope SymbolScope
-	Index int
+	Name     string
+	Scope    SymbolScope
+	Index    int
+	Constant bool
 }
 
 // SymbolTable holds a "store" which is a map of strings to Symbols, an int of number of definitions,
@@ -73,6 +75,14 @@ func (s *SymbolTable) Define(name string) Symbol {
 	return symbol
 }
 
+// DefineConst defines a name like Define and marks the binding as constant.
+func (s *SymbolTable) DefineConst(name string) Symbol {
+	symbol := s.Define(name)
+	symbol.Constant = true
+	s.store[name] = symbol
+	return symbol
+}
+
 // DefineBuiltin creates and returns a symbol within builtin scope
 func (s *SymbolTable) DefineBuiltin(index int, name string) Symbol {
 	symbol := Symbol{
@@ -89,8 +99,9 @@ func (s *SymbolTable) defineFree(original Symbol) Symbol {
 	s.FreeSymbols = append(s.FreeSymbols, original)
 
 	symbol := Symbol{
-		Name:  original.Name,
-		Index: len(s.FreeSymbols) - 1,
+		Name:     original.Name,
+		Index:    len(s.FreeSymbols) - 1,
+		Constant: original.Constant,
 	}
 	symbol.Scope = FreeScope
 	s.store[original.Name] = symbol

@@ -226,6 +226,9 @@ func (c *Compiler) Compile(node ast.Node) error {
 		if !ok {
 			return fmt.Errorf("undefined variable %s", node.TokenLiteral())
 		}
+		if symbol.Constant {
+			return fmt.Errorf("cannot assign to const %s", node.TokenLiteral())
+		}
 
 		c.loadSymbol(symbol)
 
@@ -311,6 +314,10 @@ func (c *Compiler) Compile(node ast.Node) error {
 			return fmt.Errorf("undefined variable %s", node.Name.Value)
 		}
 
+		if symbol.Constant {
+			return fmt.Errorf("cannot assign to const %s", node.Name.Value)
+		}
+
 		switch symbol.Scope {
 		case BuiltinScope:
 			return fmt.Errorf("cannot assign to builtin %s", node.Name.Value)
@@ -335,7 +342,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		}
 
 	case *ast.ConstStatement:
-		symbol := c.symbolTable.Define(node.Name.Value)
+		symbol := c.symbolTable.DefineConst(node.Name.Value)
 
 		err := c.Compile(node.Value)
 		if err != nil {

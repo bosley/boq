@@ -49,16 +49,20 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		if isError(val) {
 			return val
 		}
-		env.Set(node.Name.Value, val)
+		env.SetConst(node.Name.Value, val)
 
 	case *ast.AssignStatement:
 		val := Eval(node.Value, env)
 		if isError(val) {
 			return val
 		}
-		if _, ok := env.Update(node.Name.Value, val); !ok {
+		if _, ok := env.Get(node.Name.Value); !ok {
 			return newError("Line %d: Identifier not found: %s", node.Token.Line, node.Name.Value)
 		}
+		if env.IsConst(node.Name.Value) {
+			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Name.Value)
+		}
+		env.Update(node.Name.Value, val)
 		return val
 
 	// Expressions
@@ -259,9 +263,12 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 		if !ok {
 			return newError("Line %d: Invalid left-hand side expression in postfix operation", node.Token.Line)
 		}
+		if env.IsConst(node.Token.Literal) {
+			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
+		}
 
 		v := arg.Value
-		env.Set(node.Token.Literal, &object.Integer{Value: v + 1})
+		env.Update(node.Token.Literal, &object.Integer{Value: v + 1})
 		return arg
 
 	case "--":
@@ -274,9 +281,12 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 		if !ok {
 			return newError("Line %d: Invalid left-hand side expression in postfix operation", node.Token.Line)
 		}
+		if env.IsConst(node.Token.Literal) {
+			return newError("Line %d: Cannot assign to const: %s", node.Token.Line, node.Token.Literal)
+		}
 
 		v := arg.Value
-		env.Set(node.Token.Literal, &object.Integer{Value: v - 1})
+		env.Update(node.Token.Literal, &object.Integer{Value: v - 1})
 		return arg
 
 	default:

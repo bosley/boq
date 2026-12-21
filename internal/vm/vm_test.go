@@ -140,7 +140,6 @@ func TestAssignStatements(t *testing.T) {
 	tests := []vmTestCase{
 		{"let x = 1; x = 2; x", 2},
 		{"let x = 1; x = x + 3; x", 4},
-		{"const x = 1; x = 2; x", 2},
 		{`
 			let assignLocal = func() {
 				let x = 1;
@@ -177,6 +176,35 @@ func TestAssignStatements(t *testing.T) {
 	}
 
 	runVMTests(t, tests)
+}
+
+func TestConstMutationErrors(t *testing.T) {
+	tests := []string{
+		"const x = 1; x = 2; x",
+		"const x = 1; x++; x",
+		"const x = 1; x--; x",
+		`
+			let assignConst = func() {
+				const x = 1;
+				x = 2;
+			};
+			assignConst();
+		`,
+		`
+			const n = 1;
+			let inner = func() { n = 2; };
+			inner();
+		`,
+	}
+
+	for _, input := range tests {
+		program := parse(input)
+		comp := compiler.New()
+		err := comp.Compile(program)
+		if err == nil {
+			t.Fatalf("expected compiler error for %q", input)
+		}
+	}
 }
 
 func TestGlobalConstStatements(t *testing.T) {

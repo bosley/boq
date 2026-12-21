@@ -481,6 +481,41 @@ func TestAssignUndefinedVariable(t *testing.T) {
 	}
 }
 
+func TestConstMutationErrors(t *testing.T) {
+	tests := []string{
+		"const x = 1; x = 2;",
+		"const x = 1; x++;",
+		"const x = 1; x--;",
+		`
+			func() {
+				const x = 1;
+				x = 2;
+			}
+		`,
+		`
+			func() {
+				const n = 1;
+				func() { n = 2; }
+			}
+		`,
+		`
+			func() {
+				const n = 1;
+				func() { n++; }
+			}
+		`,
+	}
+
+	for _, input := range tests {
+		program := parse(input)
+		compiler := New()
+		err := compiler.Compile(program)
+		if err == nil {
+			t.Fatalf("expected compiler error for %q", input)
+		}
+	}
+}
+
 func TestGlobalConstStatements(t *testing.T) {
 	tests := []compilerTestCase{
 		{

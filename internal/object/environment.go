@@ -2,8 +2,9 @@ package object
 
 // Environment holds a store of key value pairs and a pointer to an "outer", enclosing environment
 type Environment struct {
-	store map[string]Object
-	outer *Environment
+	store  map[string]Object
+	consts map[string]bool
+	outer  *Environment
 }
 
 // Get retrieves a key from an Environment's store by name. If it does not find it, it recursively looks
@@ -22,6 +23,24 @@ func (e *Environment) Set(name string, val Object) Object {
 	return val
 }
 
+// SetConst sets a constant binding in this environment.
+func (e *Environment) SetConst(name string, val Object) Object {
+	e.store[name] = val
+	e.consts[name] = true
+	return val
+}
+
+// IsConst reports whether name is bound as a constant in this environment or an enclosing one.
+func (e *Environment) IsConst(name string) bool {
+	if _, ok := e.store[name]; ok {
+		return e.consts[name]
+	}
+	if e.outer != nil {
+		return e.outer.IsConst(name)
+	}
+	return false
+}
+
 // Update writes val to an existing binding, walking enclosing environments.
 // It reports whether the name was found.
 func (e *Environment) Update(name string, val Object) (Object, bool) {
@@ -38,7 +57,7 @@ func (e *Environment) Update(name string, val Object) (Object, bool) {
 // NewEnvironment creates and returns a pointer to an Environment
 func NewEnvironment() *Environment {
 	s := make(map[string]Object)
-	return &Environment{store: s, outer: nil}
+	return &Environment{store: s, consts: make(map[string]bool), outer: nil}
 }
 
 // NewEnclosedEnvironment creates a new Environment and attaches the outer environment

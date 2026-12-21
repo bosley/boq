@@ -291,6 +291,38 @@ func TestResolveUnresolvableFree(t *testing.T) {
 	}
 }
 
+func TestDefineConst(t *testing.T) {
+	global := NewSymbolTable()
+	symbol := global.DefineConst("a")
+
+	if !symbol.Constant {
+		t.Fatalf("expected const symbol, got %+v", symbol)
+	}
+
+	result, ok := global.Resolve("a")
+	if !ok {
+		t.Fatal("const name a not resolvable")
+	}
+	if !result.Constant {
+		t.Errorf("resolved symbol is not constant: %+v", result)
+	}
+
+	local := NewEnclosedSymbolTable(global)
+	local.DefineConst("b")
+	inner := NewEnclosedSymbolTable(local)
+
+	free, ok := inner.Resolve("b")
+	if !ok {
+		t.Fatal("free const b not resolvable")
+	}
+	if free.Scope != FreeScope {
+		t.Errorf("expected free scope, got %s", free.Scope)
+	}
+	if !free.Constant {
+		t.Errorf("free symbol did not preserve Constant: %+v", free)
+	}
+}
+
 func TestDefineAndResolveFunctionName(t *testing.T) {
 	global := NewSymbolTable()
 	global.DefineFunctionName("a")

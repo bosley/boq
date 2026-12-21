@@ -323,7 +323,6 @@ func TestAssignStatements(t *testing.T) {
 	}{
 		{"let a = 5; a = 2; a;", 2},
 		{"let a = 5; a = a + 3; a", 8},
-		{"const a = 5; a = 2; a;", 2},
 		{"let a = 1; let f = func() { a = 2; }; f(); a;", 2},
 		{"let f = func() { let n = 1; let g = func() { n = 2; }; g(); n; }; f();", 2},
 		{"let makeCounter = func() { let n = 0; return func() { n = n + 1; n; }; }; let counter = makeCounter(); counter(); counter();", 2},
@@ -335,6 +334,23 @@ func TestAssignStatements(t *testing.T) {
 
 	evaluated := testEval("a = 2;")
 	testErrorObject(t, evaluated, "Line 1: Identifier not found: a")
+}
+
+func TestConstMutationErrors(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected string
+	}{
+		{"const a = 5; a = 2; a;", "Line 1: Cannot assign to const: a"},
+		{"const a = 5; a++; a;", "Line 1: Cannot assign to const: a"},
+		{"const a = 5; a--; a;", "Line 1: Cannot assign to const: a"},
+		{"const a = 1; let f = func() { a = 2; }; f();", "Line 1: Cannot assign to const: a"},
+		{"let f = func() { const n = 1; n = 2; }; f();", "Line 1: Cannot assign to const: n"},
+	}
+
+	for _, tt := range tests {
+		testErrorObject(t, testEval(tt.input), tt.expected)
+	}
 }
 
 func TestConstStatements(t *testing.T) {
