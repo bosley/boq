@@ -93,6 +93,26 @@ import("collide.boq");
 	}
 }
 
+func TestEvalModuleErrors(t *testing.T) {
+	returned := evalModule(t, `env({ return 1; })`, ".")
+	if returned.Type() != object.ErrorObj {
+		t.Fatalf("expected return-inside-env error, got %v", returned)
+	}
+	if returned.(*object.Error).Message != "Line 1: return inside env" {
+		t.Fatalf("wrong return-inside-env message: %s", returned.(*object.Error).Message)
+	}
+
+	exported := evalModule(t, `if (true) { export n = 1; }`, ".")
+	if exported.Type() != object.ErrorObj {
+		t.Fatalf("expected illegal export error, got %v", exported)
+	}
+
+	missing := evalModule(t, `import("missing.boq");`, t.TempDir())
+	if missing.Type() != object.ErrorObj {
+		t.Fatalf("expected missing import error, got %v", missing)
+	}
+}
+
 func TestEvalNestedAndCircularImport(t *testing.T) {
 	dir := t.TempDir()
 	writeEvalModule(t, dir, "inner.boq", `export n = 7;`)

@@ -384,3 +384,45 @@ func TestIllegalAmpersandAndPipe(t *testing.T) {
 		t.Fatalf("expected illegal '|', got type=%q literal=%q line=%d", pipe.Type, pipe.Literal, pipe.Line)
 	}
 }
+
+func TestUnterminatedString(t *testing.T) {
+	l := New(`"hello`)
+
+	tok := l.NextToken()
+	if tok.Type != token.String || tok.Literal != "hello" {
+		t.Fatalf("unterminated string token wrong. Got type=%q literal=%q", tok.Type, tok.Literal)
+	}
+
+	eof := l.NextToken()
+	if eof.Type != token.EOF {
+		t.Fatalf("expected EOF after unterminated string, got %q", eof.Type)
+	}
+}
+
+func TestTrailingDotIsIntegerThenPeriod(t *testing.T) {
+	l := New("5.")
+
+	integer := l.NextToken()
+	if integer.Type != token.Integer || integer.Literal != "5" {
+		t.Fatalf("expected integer 5, got type=%q literal=%q", integer.Type, integer.Literal)
+	}
+
+	dot := l.NextToken()
+	if dot.Type != token.Period || dot.Literal != "." {
+		t.Fatalf("expected period '.', got type=%q literal=%q", dot.Type, dot.Literal)
+	}
+}
+
+func TestIdentifierStopsAtDigit(t *testing.T) {
+	l := New("x1")
+
+	ident := l.NextToken()
+	if ident.Type != token.Identifier || ident.Literal != "x" {
+		t.Fatalf("expected identifier x, got type=%q literal=%q", ident.Type, ident.Literal)
+	}
+
+	integer := l.NextToken()
+	if integer.Type != token.Integer || integer.Literal != "1" {
+		t.Fatalf("expected integer 1, got type=%q literal=%q", integer.Type, integer.Literal)
+	}
+}

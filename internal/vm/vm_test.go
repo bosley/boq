@@ -62,10 +62,19 @@ func TestFloatArithmetic(t *testing.T) {
 }
 
 func TestDivisionAndModuloByZero(t *testing.T) {
-	tests := []string{"1 / 0", "1 % 0", "1.0 / 0.0", "1.0 % 0.0", "1 / 0.0"}
+	tests := []struct {
+		input   string
+		message string
+	}{
+		{"1 / 0", "division by zero"},
+		{"1 % 0", "modulo by zero"},
+		{"1.0 / 0.0", "division by zero"},
+		{"1.0 % 0.0", "modulo by zero"},
+		{"1 / 0.0", "division by zero"},
+	}
 
-	for _, input := range tests {
-		program := parse(input)
+	for _, tt := range tests {
+		program := parse(tt.input)
 		comp := compiler.New()
 		err := comp.Compile(program)
 		if err != nil {
@@ -75,7 +84,10 @@ func TestDivisionAndModuloByZero(t *testing.T) {
 		machine := New(comp.Bytecode())
 		err = machine.Run()
 		if err == nil {
-			t.Fatalf("expected VM error for %q", input)
+			t.Fatalf("expected VM error for %q", tt.input)
+		}
+		if err.Error() != tt.message {
+			t.Fatalf("wrong VM error for %q. Want: %q. Got: %q", tt.input, tt.message, err.Error())
 		}
 	}
 }
@@ -907,7 +919,7 @@ func TestBuiltinFunctions(t *testing.T) {
 		},
 		{`pop([1, 2, 3])`, []int{1, 2}},
 		{`pop(["one", "two", "three"])`, []string{"one", "two"}},
-		{`pop([])`, &Null},
+		{`pop([])`, Null},
 		{`pop([1, 2, 3], "anything else")`,
 			&object.Error{
 				Message: "Wrong number of arguments. Got: 2, Expected: 1",
@@ -919,14 +931,14 @@ func TestBuiltinFunctions(t *testing.T) {
 			},
 		},
 		{`split("My name is brad", " ")`, []string{"My", "name", "is", "brad"}},
-		{`split("", " ")`, []string{}},
+		{`split("", " ")`, []string{""}},
 		{`join(["My", "name", "is", "brad"])`,
 			&object.Error{
 				Message: "Wrong number of arguments. Got: 1, Expected: 2",
 			},
 		},
-		{`join("My name is brad", " ")`, []string{"My", "name", "is", "brad"}},
-		{`join("", " ")`, []string{}},
+		{`join(["My", "name", "is", "brad"], " ")`, "My name is brad"},
+		{`join([], " ")`, ""},
 	}
 
 	runVMTests(t, tests)
@@ -1009,6 +1021,35 @@ func TestClosures(t *testing.T) {
 	}
 
 	runVMTests(t, tests)
+}
+
+func TestRuntimeTypeErrors(t *testing.T) {
+	tests := []struct {
+		input   string
+		message string
+	}{
+		{"5 + true", "unsupported types for binary operation: INTEGER BOOLEAN"},
+		{`"hi"[0]`, "index operator not supported: STRING"},
+		{"1.n", "member access not supported on INTEGER"},
+		{"1()", "calling non-function and non-builtin"},
+	}
+
+	for _, tt := range tests {
+		program := parse(tt.input)
+		comp := compiler.New()
+		if err := comp.Compile(program); err != nil {
+			t.Fatalf("compiler error for %q: %s", tt.input, err)
+		}
+
+		machine := New(comp.Bytecode())
+		err := machine.Run()
+		if err == nil {
+			t.Fatalf("expected VM error for %q", tt.input)
+		}
+		if err.Error() != tt.message {
+			t.Fatalf("wrong VM error for %q. Want: %q. Got: %q", tt.input, tt.message, err.Error())
+		}
+	}
 }
 
 func TestRecursiveFunctions(t *testing.T) {
@@ -1143,6 +1184,24 @@ func testExpectedObject(t *testing.T, expected interface{}, actual object.Object
 				t.Errorf("testIntegerObject failed: %s", err)
 			}
 		}
+	case []string:
+		array, ok := actual.(*object.Array)
+		if !ok {
+			t.Errorf("Object is not an Array: %T (%+v)", actual, actual)
+			return
+		}
+
+		if len(array.Elements) != len(expected) {
+			t.Errorf("Wrong num of elements. Want: %d. Got: %d", len(expected), len(array.Elements))
+			return
+		}
+
+		for i, expectedElem := range expected {
+			err := testStringObject(expectedElem, array.Elements[i])
+			if err != nil {
+				t.Errorf("testStringObject failed: %s", err)
+			}
+		}
 	case map[object.HashKey]int64:
 		hash, ok := actual.(*object.Hash)
 		if !ok {
@@ -1176,6 +1235,8 @@ func testExpectedObject(t *testing.T, expected interface{}, actual object.Object
 		if errObj.Message != expected.Message {
 			t.Errorf("Wrong error message. Expected: %q. Got: %q", expected.Message, errObj.Message)
 		}
+	default:
+		t.Errorf("unhandled expected type %T", expected)
 	}
 }
 

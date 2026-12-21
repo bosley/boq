@@ -380,6 +380,23 @@ func TestDefineAndResolveFunctionName(t *testing.T) {
 	}
 }
 
+func TestHas(t *testing.T) {
+	table := NewSymbolTable()
+	table.Define("a")
+
+	if !table.Has("a") {
+		t.Fatal("expected Has(a) to be true")
+	}
+	if table.Has("b") {
+		t.Fatal("expected Has(b) to be false")
+	}
+
+	enclosed := NewEnclosedSymbolTable(table)
+	if enclosed.Has("a") {
+		t.Fatal("Has should ignore enclosing scopes")
+	}
+}
+
 func TestShadowingFunctionName(t *testing.T) {
 	global := NewSymbolTable()
 	global.DefineFunctionName("a")

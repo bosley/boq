@@ -590,3 +590,117 @@ func TestStringLiteral(t *testing.T) {
 		t.Errorf("Wrong String representation for StringLiteral. Expected: 'this string is so literal'. Got: %s", sl.String())
 	}
 }
+
+func TestEnvLiteral(t *testing.T) {
+	lit := &EnvLiteral{
+		Token: token.Token{Type: token.Env, Literal: "env"},
+		Body: &BlockStatement{
+			Token: token.Token{Type: token.LeftBrace, Literal: "{"},
+			Statements: []Statement{
+				&ExportStatement{
+					Token: token.Token{Type: token.Export, Literal: "export"},
+					Name: &Identifier{
+						Token: token.Token{Type: token.Identifier, Literal: "n"},
+						Value: "n",
+					},
+					Value: &IntegerLiteral{
+						Token: token.Token{Type: token.Integer, Literal: "1"},
+						Value: 1,
+					},
+				},
+			},
+		},
+	}
+
+	if lit.TokenLiteral() != "env" {
+		t.Errorf("Wrong TokenLiteral for EnvLiteral. Expected: 'env'. Got: %s", lit.TokenLiteral())
+	}
+	if lit.String() != "env({export n = 1;})" {
+		t.Errorf("Wrong String representation for EnvLiteral. Got: %q", lit.String())
+	}
+}
+
+func TestExportStatement(t *testing.T) {
+	stmt := &ExportStatement{
+		Token: token.Token{Type: token.Export, Literal: "export"},
+		Name: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "PI"},
+			Value: "PI",
+		},
+		Value: &IntegerLiteral{
+			Token: token.Token{Type: token.Integer, Literal: "3"},
+			Value: 3,
+		},
+		Constant: true,
+	}
+
+	if stmt.TokenLiteral() != "export" {
+		t.Errorf("Wrong TokenLiteral for ExportStatement. Expected: 'export'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "export const PI = 3;" {
+		t.Errorf("Wrong String representation for ExportStatement. Got: %q", stmt.String())
+	}
+}
+
+func TestImportStatement(t *testing.T) {
+	stmt := &ImportStatement{
+		Token: token.Token{Type: token.Import, Literal: "import"},
+		Paths: []*StringLiteral{
+			{Token: token.Token{Type: token.String, Literal: "some_file.boq"}, Value: "some_file.boq"},
+			{Token: token.Token{Type: token.String, Literal: "other.boq"}, Value: "other.boq"},
+		},
+	}
+
+	if stmt.TokenLiteral() != "import" {
+		t.Errorf("Wrong TokenLiteral for ImportStatement. Expected: 'import'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "import(some_file.boq, other.boq);" {
+		t.Errorf("Wrong String representation for ImportStatement. Got: %q", stmt.String())
+	}
+}
+
+func TestMemberExpression(t *testing.T) {
+	expr := &MemberExpression{
+		Token: token.Token{Type: token.Period, Literal: "."},
+		Object: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "myObject"},
+			Value: "myObject",
+		},
+		Member: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "getName"},
+			Value: "getName",
+		},
+	}
+
+	if expr.TokenLiteral() != "." {
+		t.Errorf("Wrong TokenLiteral for MemberExpression. Expected: '.'. Got: %s", expr.TokenLiteral())
+	}
+	if expr.String() != "(myObject.getName)" {
+		t.Errorf("Wrong String representation for MemberExpression. Got: %q", expr.String())
+	}
+}
+
+func TestMemberAssignStatement(t *testing.T) {
+	stmt := &MemberAssignStatement{
+		Token: token.Token{Type: token.Period, Literal: "."},
+		Object: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "myObject"},
+			Value: "myObject",
+		},
+		Member: &Identifier{
+			Token: token.Token{Type: token.Identifier, Literal: "name"},
+			Value: "name",
+		},
+		Value: &StringLiteral{
+			Token: token.Token{Type: token.String, Literal: "josh"},
+			Value: "josh",
+		},
+	}
+
+	if stmt.TokenLiteral() != "." {
+		t.Errorf("Wrong TokenLiteral for MemberAssignStatement. Expected: '.'. Got: %s", stmt.TokenLiteral())
+	}
+	if stmt.String() != "myObject.name = josh;" {
+		t.Errorf("Wrong String representation for MemberAssignStatement. Got: %q", stmt.String())
+	}
+}

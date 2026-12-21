@@ -34,7 +34,7 @@ make build-mac
 ./build/boqc examples/fibonacci.boq
 ```
 
-`make run` starts the REPL. `make test` runs the test suite.
+`make run` starts the REPL. `make test` runs the test suite. `make cover` reports cross-package coverage.
 
 ### CLI
 

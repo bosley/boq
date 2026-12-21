@@ -2,8 +2,13 @@ package object
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
+
+// Output is where print writes. Tests replace it to capture program output.
+var Output io.Writer = os.Stdout
 
 // BuiltinFunction is a type representing functions we write in Go and
 // expose to our users inside Boq
@@ -67,7 +72,7 @@ func bLen(args ...Object) Object {
 
 func bPrint(args ...Object) Object {
 	for _, arg := range args {
-		fmt.Println(arg.Inspect())
+		fmt.Fprintln(Output, arg.Inspect())
 	}
 	return nil
 }

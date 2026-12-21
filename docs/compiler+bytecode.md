@@ -594,7 +594,7 @@ The repo has no `boqc` flag that prints bytecode. The built-in listing is [`Inst
 0009 OpClosure 65534 255
 ```
 
-Compiler tests in [`compiler_test.go`](../internal/compiler/compiler_test.go) compile source, then compare `compiler.Bytecode().Instructions` and the constant pool against `code.Make(...)` sequences. Function bodies are asserted as `[]code.Instructions` inside the pool.
+Compiler tests in [`compiler_test.go`](../internal/compiler/compiler_test.go) compile source, then compare `compiler.Bytecode().Instructions` and the constant pool against `code.Make(...)` sequences. Function bodies are asserted as `[]code.Instructions` inside the pool. [`modules_test.go`](../internal/compiler/modules_test.go) covers `env`, member access, and `import` opcodes, plus compile errors for illegal `export`, `return` inside `env`, and missing or unparsable imports.
 
 To print a listing while working in the tree, compile a program and call `Instructions.String()` on the main chunk and on each `*object.CompiledFunction` in `Constants`. Nested function listings use offsets relative to that function’s own instruction slice.
 
@@ -670,7 +670,11 @@ Keys compile in `String()` order, so the pool is `"a"`, `1`, `"b"`, `2`, then `O
 | [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) | File parse + compile |
 | [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI compile, save, load, run |
 | [`internal/compiler/compiler_test.go`](../internal/compiler/compiler_test.go) | Expected instruction sequences |
+| [`internal/compiler/modules_test.go`](../internal/compiler/modules_test.go) | `OpMakeEnv`, member opcodes, `OpImport` / `OpGetExport`, module compile errors, `NewWithState` |
+| [`internal/compiler/symbol_table_test.go`](../internal/compiler/symbol_table_test.go) | Define / resolve, const flags, `Has` |
 | [`internal/compiler/bytecode_test.go`](../internal/compiler/bytecode_test.go) | Save/load round trip |
 | [`internal/code/code_test.go`](../internal/code/code_test.go) | Encoding and `Instructions.String` |
+| [`internal/langtest/`](../internal/langtest/examples_test.go) | Example programs and `.boqc` round trip of a multi-file import |
+| [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) | CLI compile, `-c` / `-o`, load `.boqc`, missing file, parse error |
 
 Execution of these opcodes, stack frames, cells, and truthiness rules is documented in [virtual machine](virtual-machine.md).

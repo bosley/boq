@@ -153,8 +153,9 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
 | [`examples/`](../examples/program.boq) | Sample `.boq` programs |
+| [`internal/langtest/`](../internal/langtest/corpus_test.go) | Shared language corpus, example golden runs, bytecode round trip |
 | [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
-| [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test` |
+| [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test`, `cover` |
 | [`README.md`](../README.md) | Language and CLI guide |
 | [`docs/`](readme.md) | Implementation docs |
 | [`go.mod`](../go.mod) | Module `github.com/bosley/boq`, Go 1.23.4 |
@@ -183,7 +184,7 @@ make build-mac
 ./build/boqc examples/fibonacci.boq
 ```
 
-`make run` starts the REPL. `make test` runs `go test -v -race ./...`. `make build-linux` builds a Linux `build/boqc`.
+`make run` starts the REPL. `make test` runs `go test -v -race ./...`. `make cover` writes a cross-package profile with `-coverpkg=./...` and prints function coverage. `make build-linux` builds a Linux `build/boqc`. The suite includes unit tests, a shared language corpus on both engines, golden runs of the examples, CLI subprocess checks, and a scripted REPL session.
 
 Flags come before the file path.
 

@@ -97,6 +97,31 @@ func TestFromFileBytecode(t *testing.T) {
 	}
 }
 
+func TestFromFileCompileError(t *testing.T) {
+	path := writeTempSource(t, "const x = 1;\nx = 2;\n")
+	originator := FromFile(path)
+	originator.Reset()
+
+	bytecode := originator.Bytecode()
+	if len(originator.Errors()) == 0 {
+		t.Fatal("expected compile errors")
+	}
+	if len(bytecode.Instructions) != 0 {
+		t.Fatal("expected empty bytecode for compile error")
+	}
+}
+
+func TestFromLineCompileError(t *testing.T) {
+	originator := FromLine("const x = 1; x = 2;")
+	bytecode := originator.Bytecode()
+	if len(originator.Errors()) == 0 {
+		t.Fatal("expected compile errors")
+	}
+	if len(bytecode.Instructions) != 0 {
+		t.Fatal("expected empty bytecode for compile error")
+	}
+}
+
 func TestFromLine(t *testing.T) {
 	empty := FromLine("")
 	if empty.Ready() {

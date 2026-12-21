@@ -1,6 +1,7 @@
 package object
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
@@ -330,9 +331,17 @@ func TestLen(t *testing.T) {
 func TestPrint(t *testing.T) {
 	str := &String{Value: "neat string"}
 
+	var buf bytes.Buffer
+	old := Output
+	Output = &buf
+	defer func() { Output = old }()
+
 	printBuiltin := GetBuiltinByName("print")
 	if printBuiltin.Fn(str) != nil {
 		t.Errorf("print builtin should print its arguments and return nil. Returned: %s", printBuiltin.Fn(str))
+	}
+	if buf.String() != "neat string\n" {
+		t.Errorf("print wrote %q, want %q", buf.String(), "neat string\n")
 	}
 }
 
@@ -536,5 +545,76 @@ func TestEnvMembers(t *testing.T) {
 	)
 	if err := constEnv.SetMember("PI", &Integer{Value: 4}); err == nil {
 		t.Fatal("expected error assigning const member")
+	}
+}
+
+func TestCellBreakContinueAndEnvInspect(t *testing.T) {
+	cell := &Cell{Value: &Integer{Value: 7}}
+	if cell.Type() != IntegerObj {
+		t.Fatalf("cell.Type() = %s, want INTEGER", cell.Type())
+	}
+	if cell.Inspect() != "7" {
+		t.Fatalf("cell.Inspect() = %s, want 7", cell.Inspect())
+	}
+
+	empty := &Cell{}
+	if empty.Type() != NullObj {
+		t.Fatalf("empty cell.Type() = %s, want NULL", empty.Type())
+	}
+	if empty.Inspect() != "null" {
+		t.Fatalf("empty cell.Inspect() = %s, want null", empty.Inspect())
+	}
+
+	brk := &Break{}
+	if brk.Type() != BreakObj || brk.Inspect() != "break" {
+		t.Fatalf("break object wrong: type=%s inspect=%s", brk.Type(), brk.Inspect())
+	}
+
+	cont := &Continue{}
+	if cont.Type() != ContinueObj || cont.Inspect() != "continue" {
+		t.Fatalf("continue object wrong: type=%s inspect=%s", cont.Type(), cont.Inspect())
+	}
+
+	env := NewEnvFromCells(
+		map[string]*Cell{"name": {Value: &String{Value: "boq"}}},
+		map[string]bool{},
+	)
+	if env.Type() != EnvObj {
+		t.Fatalf("env.Type() = %s, want ENV", env.Type())
+	}
+	if env.Inspect() != "env{name: boq}" {
+		t.Fatalf("env.Inspect() = %s, want env{name: boq}", env.Inspect())
+	}
+}
+
+func TestEnvironmentConstUpdateAndHas(t *testing.T) {
+	env := NewEnvironment()
+	env.SetConst("pi", &Integer{Value: 3})
+	env.Set("n", &Integer{Value: 1})
+
+	if !env.IsConst("pi") {
+		t.Fatal("expected pi to be const")
+	}
+	if env.IsConst("n") {
+		t.Fatal("expected n to be mutable")
+	}
+	if !env.Has("n") || env.Has("missing") {
+		t.Fatal("Has returned unexpected result")
+	}
+
+	if _, ok := env.Update("n", &Integer{Value: 2}); !ok {
+		t.Fatal("expected Update to find n")
+	}
+	got, ok := env.Get("n")
+	if !ok || got.Inspect() != "2" {
+		t.Fatalf("updated n = %v", got)
+	}
+
+	inner := NewEnclosedEnvironment(env)
+	if !inner.IsConst("pi") {
+		t.Fatal("enclosed environment should see outer const")
+	}
+	if _, ok := inner.Update("n", &Integer{Value: 4}); !ok {
+		t.Fatal("expected enclosed Update to find outer n")
 	}
 }

@@ -674,6 +674,32 @@ func TestFunctionApplication(t *testing.T) {
 	}
 }
 
+func TestRecursiveFunctions(t *testing.T) {
+	input := `
+let fibonacci = func(x) {
+  if (x == 0) {
+    0
+  } else {
+    if (x == 1) {
+      1
+    } else {
+      fibonacci(x - 1) + fibonacci(x - 2);
+    }
+  }
+};
+fibonacci(6);
+`
+	testIntegerObject(t, testEval(input), 8)
+}
+
+func TestFirstClassFunctions(t *testing.T) {
+	input := `
+let apply = func(f, x) { f(x) };
+apply(func(n) { n + 1 }, 4);
+`
+	testIntegerObject(t, testEval(input), 5)
+}
+
 func TestClosures(t *testing.T) {
 	input := `
 let newAdder = func(x) {
@@ -729,16 +755,16 @@ func TestBuiltinFunctions(t *testing.T) {
 		{`push([], 1)`, []int{1}},
 		{`push(1, 1)`, "Argument to `push` must be an Array. Got: INTEGER"},
 		{`pop([7, 8, 9])`, []int{7, 8}},
-		{`pop(["monkey", "lang"])`, object.String{Value: "lang"}},
+		{`pop(["monkey", "lang"])`, []string{"monkey"}},
 		{`pop([])`, Null},
 		{`pop(1)`, "Argument to `pop` must be an Array. Got: INTEGER"},
 		{`pop([1, 2], [1, 2])`, "Wrong number of arguments. Got: 2, Expected: 1"},
 		{`split("My name is brad")`, "Wrong number of arguments. Got: 1, Expected: 2"},
 		{`split("My name is brad", " ")`, []string{"My", "name", "is", "brad"}},
-		{`split("", " ")`, []string{}},
+		{`split("", " ")`, []string{""}},
 		{`join([])`, "Wrong number of arguments. Got: 1, Expected: 2"},
-		{`join([], "")`, object.String{Value: ""}},
-		{`join(["My", "name", "is", "brad"], " ")`, object.String{Value: "My name is brad"}},
+		{`join([], "")`, ""},
+		{`join(["My", "name", "is", "brad"], " ")`, "My name is brad"},
 	}
 
 	for _, tt := range tests {
@@ -749,16 +775,25 @@ func TestBuiltinFunctions(t *testing.T) {
 			testIntegerObject(t, evaluated, int64(expected))
 		case nil:
 			testNullObject(t, evaluated)
+		case *object.Null:
+			testNullObject(t, evaluated)
 		case string:
-			errObj, ok := evaluated.(*object.Error)
+			if errObj, ok := evaluated.(*object.Error); ok {
+				if errObj.Message != expected {
+					t.Errorf("Wrong error message. Expected: %q, Got: %q",
+						expected, errObj.Message)
+				}
+				continue
+			}
+			str, ok := evaluated.(*object.String)
 			if !ok {
-				t.Errorf("Object is not Error. Got: %T (%+v)",
+				t.Errorf("Object is not String or Error. Got: %T (%+v)",
 					evaluated, evaluated)
 				continue
 			}
-			if errObj.Message != expected {
-				t.Errorf("Wrong error message. Expected: %q, Got: %q",
-					expected, errObj.Message)
+			if str.Value != expected {
+				t.Errorf("Wrong string value. Expected: %q, Got: %q",
+					expected, str.Value)
 			}
 		case []int:
 			array, ok := evaluated.(*object.Array)
@@ -776,6 +811,31 @@ func TestBuiltinFunctions(t *testing.T) {
 			for i, expectedElem := range expected {
 				testIntegerObject(t, array.Elements[i], int64(expectedElem))
 			}
+		case []string:
+			array, ok := evaluated.(*object.Array)
+			if !ok {
+				t.Errorf("obj not Array. got=%T (%+v)", evaluated, evaluated)
+				continue
+			}
+
+			if len(array.Elements) != len(expected) {
+				t.Errorf("wrong num of elements. want=%d, got=%d",
+					len(expected), len(array.Elements))
+				continue
+			}
+
+			for i, expectedElem := range expected {
+				str, ok := array.Elements[i].(*object.String)
+				if !ok {
+					t.Errorf("element %d not String. got=%T (%+v)", i, array.Elements[i], array.Elements[i])
+					continue
+				}
+				if str.Value != expectedElem {
+					t.Errorf("element %d wrong value. want=%q, got=%q", i, expectedElem, str.Value)
+				}
+			}
+		default:
+			t.Errorf("unhandled expected type %T for input %q", expected, tt.input)
 		}
 	}
 }

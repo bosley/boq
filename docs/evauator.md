@@ -687,7 +687,7 @@ flowchart LR
 | `join` second arg | ``Second argument to `join` must be a String. Got: TYPE`` |
 | `join` with a non-string element | `You can only join an array of all strings. Illegal type found: TYPE` |
 
-`print` writes through `fmt.Println`. A program that only uses `print` still produces `Null` as the evaluator result of that call.
+`print` writes through `fmt.Fprintln` to [`object.Output`](../internal/object/builtin.go), which defaults to standard output. Tests replace `Output` to capture program text. A program that only uses `print` still produces `Null` as the evaluator result of that call.
 
 ## Compiler and VM
 
@@ -727,7 +727,10 @@ Details of opcodes, frames, and the fetch loop belong in [compiler+bytecode.md](
 |------|----------------|
 | [`internal/evaluator/evaluator.go`](../internal/evaluator/evaluator.go) | `Eval` switch, operators, `if`, `for`, calls, errors |
 | [`internal/evaluator/builtins.go`](../internal/evaluator/builtins.go) | name map from evaluator to `object.Builtins` |
-| [`internal/evaluator/evaluator_test.go`](../internal/evaluator/evaluator_test.go) | expected values for expressions, scope, loops, builtins |
+| [`internal/evaluator/evaluator_test.go`](../internal/evaluator/evaluator_test.go) | expected values for expressions, scope, loops, builtins, recursion, first-class functions |
+| [`internal/evaluator/modules_test.go`](../internal/evaluator/modules_test.go) | `env`, `export`, `import`, return-inside-env, illegal export, missing import |
+| [`internal/object/object_test.go`](../internal/object/object_test.go) | `Type` / `Inspect` for runtime values, `Cell`, `Break`, `Continue`, `Env`; environment const / `Update` / `Has` |
+| [`internal/langtest/corpus_test.go`](../internal/langtest/corpus_test.go) | shared programs run on the evaluator and the VM |
 | [`internal/object/object.go`](../internal/object/object.go) | `Object` interface and type tags |
 | [`internal/object/environment.go`](../internal/object/environment.go) | scopes, const flags, `Update` |
 | [`internal/object/builtin.go`](../internal/object/builtin.go) | builtin functions and `object.Builtins` |

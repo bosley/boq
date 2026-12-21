@@ -69,7 +69,7 @@ if err := machine.Run(); err != nil {
 }
 ```
 
-The REPL in [`internal/repl/repl.go`](../internal/repl/repl.go) keeps one globals slice of length `GlobalsSize` across lines and constructs the machine with `NewWithGlobalsState`. Tests in [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) compile snippets, call `Run`, and inspect `LastPoppedStackElement`.
+The REPL in [`internal/repl/repl.go`](../internal/repl/repl.go) keeps one globals slice of length `GlobalsSize` across lines and constructs the machine with `NewWithGlobalsState`. Tests in [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) compile snippets, call `Run`, and inspect `LastPoppedStackElement`. [`internal/langtest`](../internal/langtest/corpus_test.go) runs complete programs, the example files, and a `.boqc` round trip. [`internal/repl/repl_test.go`](../internal/repl/repl_test.go) feeds a scripted session that persists a `let` across lines and recovers from a parse error.
 
 Imported pages run with their own globals slice. Closures created while a page runs keep that slice, so exported functions still see the page's private globals after the importer resumes.
 
@@ -563,7 +563,10 @@ Some paths panic on the host. A top-level `return 1;` compiles to `OpReturnValue
 |-------|----------|
 | VM struct, `New`, `Run`, opcode handlers | [`internal/vm/vm.go`](../internal/vm/vm.go) |
 | Frame, `ip`, `basePointer` | [`internal/vm/frame.go`](../internal/vm/frame.go) |
-| VM behavior tests | [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) |
+| VM behavior tests | [`internal/vm/vm_test.go`](../internal/vm/vm_test.go), [`internal/vm/modules_test.go`](../internal/vm/modules_test.go) |
+| Language corpus and example runs | [`internal/langtest/`](../internal/langtest/corpus_test.go) |
+| CLI subprocess tests | [`cmd/boqc/main_test.go`](../cmd/boqc/main_test.go) |
+| Scripted REPL session | [`internal/repl/repl_test.go`](../internal/repl/repl_test.go) |
 | Opcode numbers and operand widths | [`internal/code/code.go`](../internal/code/code.go), [compiler+bytecode.md](compiler+bytecode.md#opcodes) |
 | Bytecode container, save/load | [`internal/compiler/bytecode.go`](../internal/compiler/bytecode.go) |
 | Instruction emission | [`internal/compiler/compiler.go`](../internal/compiler/compiler.go) |

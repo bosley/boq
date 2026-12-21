@@ -1482,3 +1482,28 @@ func TestMemberAssignParsing(t *testing.T) {
 		t.Fatalf("member name wrong. Got: %s", stmt.Member.Value)
 	}
 }
+
+func TestParseErrors(t *testing.T) {
+	cases := []string{
+		"(x)++",
+		"arr[0]++",
+		"++x",
+		"x++++",
+		"if (true) { 1 } else if (false) { 2 }",
+		"arr[0] = 1",
+		"return;",
+		"import()",
+		"env(1)",
+		"for (const x = 1; x < 2; x++) { x }",
+		"[1,]",
+		"add(1,)",
+		";",
+	}
+
+	for _, input := range cases {
+		_, errs := Parse(input)
+		if len(errs) == 0 {
+			t.Errorf("expected parse errors for %q", input)
+		}
+	}
+}

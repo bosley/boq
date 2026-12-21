@@ -22,4 +22,9 @@ build-linux: clean setup
 
 .PHONY: test
 test:
-	go test -v -race ./... -v
+	go test -v -race ./...
+
+.PHONY: cover
+cover:
+	go test -coverpkg=./... -coverprofile=coverage.out ./...
+	go tool cover -func=coverage.out
