@@ -2,7 +2,7 @@
 
 Boq is a small programming language with a Go implementation. Source files use the `.boq` extension. The `boqc` driver compiles a program and runs it on a bytecode VM.
 
-This tree started from the MIT-licensed [monkey implementation by Bradford Hamilton](https://github.com/bradford-hamilton/monkey-lang).
+This tree started from the MIT-licensed [monkey implementation by Bradford Hamilton](https://github.com/bradford-hamilton/monkey-lang). Implementation docs live in [docs/readme.md](docs/readme.md).
 
 ## Requirements
 
