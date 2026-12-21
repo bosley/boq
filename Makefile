@@ -2,15 +2,23 @@ GOPATH:=$(shell go env GOPATH)
 
 .PHONY: run
 run:
-	go run main.go
+	go run ./cmd/boqc
+
+.PHONY: setup
+setup:
+	mkdir -p build
+
+.PHONY: clean
+clean:
+	rm -rf build
 
 .PHONY: build-mac
-build-mac:
-	go build -o boq ./cmd/boqc/*.go
+build-mac: clean setup
+	go build -o build/boqc ./cmd/boqc
 
 .PHONY: build-linux
-build-linux:
-	CGO_ENABLED=0 GOOS=linux go build -o boq
+build-linux: clean setup
+	CGO_ENABLED=0 GOOS=linux go build -o build/boqc ./cmd/boqc
 
 .PHONY: test
 test:

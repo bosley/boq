@@ -1,0 +1,76 @@
+package compiler_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/bosley/boq/ast"
+	"github.com/bosley/boq/compiler"
+	"github.com/bosley/boq/lexer"
+	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/parser"
+	"github.com/bosley/boq/vm"
+)
+
+func TestBytecodeSaveLoadRoundTrip(t *testing.T) {
+	program := parseProgram(t, `let x = 1 + 2; x`)
+	comp := compiler.New()
+	if err := comp.Compile(program); err != nil {
+		t.Fatalf("compile: %s", err)
+	}
+
+	original := comp.Bytecode()
+	path := filepath.Join(t.TempDir(), "program.boqc")
+	if err := original.Save(path); err != nil {
+		t.Fatalf("save: %s", err)
+	}
+
+	var loaded compiler.Bytecode
+	if err := loaded.Load(path); err != nil {
+		t.Fatalf("load: %s", err)
+	}
+
+	if len(loaded.Instructions) != len(original.Instructions) {
+		t.Fatalf("instructions length: got %d, want %d", len(loaded.Instructions), len(original.Instructions))
+	}
+	for i := range original.Instructions {
+		if loaded.Instructions[i] != original.Instructions[i] {
+			t.Fatalf("instruction %d: got %d, want %d", i, loaded.Instructions[i], original.Instructions[i])
+		}
+	}
+	if len(loaded.Constants) != len(original.Constants) {
+		t.Fatalf("constants length: got %d, want %d", len(loaded.Constants), len(original.Constants))
+	}
+
+	machine := vm.New(&loaded)
+	if err := machine.Run(); err != nil {
+		t.Fatalf("vm error: %s", err)
+	}
+
+	result := machine.LastPoppedStackElement()
+	integer, ok := result.(*object.Integer)
+	if !ok {
+		t.Fatalf("expected integer result, got %T (%v)", result, result)
+	}
+	if integer.Value != 3 {
+		t.Fatalf("expected 3, got %d", integer.Value)
+	}
+}
+
+func TestBytecodeLoadMissing(t *testing.T) {
+	var loaded compiler.Bytecode
+	err := loaded.Load(filepath.Join(t.TempDir(), "missing.boqc"))
+	if err == nil {
+		t.Fatal("expected error loading missing bytecode")
+	}
+}
+
+func parseProgram(t *testing.T, input string) *ast.RootNode {
+	t.Helper()
+	p := parser.New(lexer.New(input))
+	program := p.ParseProgram()
+	if len(p.Errors()) != 0 {
+		t.Fatalf("parse errors: %v", p.Errors())
+	}
+	return program
+}

@@ -35,7 +35,12 @@ func (x *fileOrigin) Reset() {
 }
 
 func (x *fileOrigin) Ast() *ast.RootNode {
-	y := parser.New(lexer.New(x.load()))
+	src := x.load()
+	if len(x.errors) > 0 {
+		return nil
+	}
+
+	y := parser.New(lexer.New(src))
 	result := y.ParseProgram()
 	if len(y.Errors()) > 0 {
 		x.errors = append(x.errors, y.Errors()...)
@@ -46,7 +51,7 @@ func (x *fileOrigin) Ast() *ast.RootNode {
 
 func (x *fileOrigin) Bytecode() compiler.Bytecode {
 	a := x.Ast()
-	if len(x.errors) > 0 {
+	if a == nil || len(x.errors) > 0 {
 		return compiler.Bytecode{}
 	}
 	c := compiler.New()

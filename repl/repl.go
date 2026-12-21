@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"io"
 
+	"strings"
+
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/compiler"
 	"github.com/bosley/boq/evaluator"
-	"github.com/bosley/boq/lexer"
 	"github.com/bosley/boq/object"
-	"github.com/bosley/boq/parser"
+	"github.com/bosley/boq/origin"
 	"github.com/bosley/boq/vm"
 )
 
@@ -44,12 +45,19 @@ func Start(in io.Reader, out io.Writer) {
 		}
 
 		line := scanner.Text()
-		l := lexer.New(line)
-		p := parser.New(l)
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
 
-		program := p.ParseProgram()
-		if len(p.Errors()) != 0 {
-			printParserErrors(out, p.Errors())
+		originator := origin.FromLine(line)
+		if !originator.Ready() {
+			continue
+		}
+
+		program := originator.Ast()
+		if errs := originator.Errors(); len(errs) > 0 || program == nil {
+			printParserErrors(out, errs)
+			originator.Reset()
 			continue
 		}
 
@@ -91,8 +99,10 @@ func compileAndExecute(
 	}
 
 	lastPopped := machine.LastPoppedStackElement()
-	io.WriteString(out, lastPopped.Inspect())
-	io.WriteString(out, "\n")
+	if lastPopped != nil {
+		io.WriteString(out, lastPopped.Inspect())
+		io.WriteString(out, "\n")
+	}
 
 	return nil
 }

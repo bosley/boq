@@ -37,7 +37,7 @@ func (x *lineOrigin) Ast() *ast.RootNode {
 
 func (x *lineOrigin) Bytecode() compiler.Bytecode {
 	a := x.Ast()
-	if len(x.errors) > 0 {
+	if a == nil || len(x.errors) > 0 {
 		return compiler.Bytecode{}
 	}
 	c := compiler.New()

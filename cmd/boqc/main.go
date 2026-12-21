@@ -1,49 +1,116 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
-	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/compiler"
-	"github.com/bosley/boq/object"
+	"github.com/bosley/boq/kit"
 	"github.com/bosley/boq/origin"
 	"github.com/bosley/boq/repl"
 	"github.com/bosley/boq/vm"
 )
 
 func main() {
-	// If console flag is provided, run interactive console - otherwise read file and execute
-	if len(os.Args) <= 1 {
+	compileOnly := flag.Bool("c", false, "compile source to bytecode")
+	output := flag.String("o", "", "output bytecode path")
+	flag.Parse()
+
+	args := flag.Args()
+	if len(args) == 0 {
+		if *compileOnly || *output != "" {
+			fail("compile requires a source file")
+		}
 		repl.Start(os.Stdin, os.Stdout)
 		return
 	}
-
-	originator := origin.FromFile(os.Args[1])
-	program := originator.Ast()
-
-	if l := originator.Errors(); len(l) > 0 {
-		fmt.Println(len(l), "errors:", l)
+	if len(args) > 1 {
+		fail("expected a single source or bytecode file")
 	}
 
-	fmt.Println(compileBytecodeAndRun(program).Inspect())
+	path := args[0]
+	if strings.HasSuffix(path, ".boqc") {
+		if *compileOnly || *output != "" {
+			fail("cannot compile a bytecode file")
+		}
+		runBytecodeFile(path)
+		return
+	}
+
+	bytecode := compileSource(path)
+	if *compileOnly {
+		outPath := bytecodeOutputPath(path, *output)
+		if err := bytecode.Save(outPath); err != nil {
+			fail("%s", err)
+		}
+		fmt.Println(outPath)
+		return
+	}
+
+	runBytecode(bytecode)
 }
 
-// Compile program to bytecode, pass to VM, and run. Returns the last popped stack element (result)
-func compileBytecodeAndRun(program *ast.RootNode) object.Object {
-	comp := compiler.New()
+func compileSource(path string) compiler.Bytecode {
+	originator := origin.FromFile(path)
+	originator.Reset()
 
-	err := comp.Compile(program)
-	if err != nil {
-		fmt.Printf("compiler error: %s", err)
+	if !originator.Ready() {
+		fail("file not found: %s", path)
 	}
 
-	vm := vm.New(comp.Bytecode())
+	bytecode := originator.Bytecode()
+	if errs := originator.Errors(); len(errs) > 0 {
+		failErrors(errs)
+	}
+	return bytecode
+}
 
-	err = vm.Run()
-	if err != nil {
-		fmt.Printf("vm error: %s", err)
+func runBytecodeFile(path string) {
+	if !kit.FileExists(path) {
+		fail("file not found: %s", path)
 	}
 
-	return vm.LastPoppedStackElement()
+	var bytecode compiler.Bytecode
+	if err := bytecode.Load(path); err != nil {
+		fail("%s", err)
+	}
+	runBytecode(bytecode)
+}
+
+func runBytecode(bytecode compiler.Bytecode) {
+	machine := vm.New(&bytecode)
+	if err := machine.Run(); err != nil {
+		fail("vm error: %s", err)
+	}
+
+	lastPopped := machine.LastPoppedStackElement()
+	if lastPopped != nil {
+		fmt.Println(lastPopped.Inspect())
+	}
+}
+
+func bytecodeOutputPath(src, override string) string {
+	if override != "" {
+		return override
+	}
+	if strings.HasSuffix(src, ".boq") {
+		return strings.TrimSuffix(src, ".boq") + ".boqc"
+	}
+	return filepath.Clean(src) + ".boqc"
+}
+
+func failErrors(errs []string) {
+	fmt.Fprintf(os.Stderr, "%d errors:\n", len(errs))
+	for _, err := range errs {
+		fmt.Fprintf(os.Stderr, "\t%s\n", err)
+	}
+	os.Exit(1)
+}
+
+func fail(format string, args ...interface{}) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+	os.Exit(1)
 }
