@@ -148,6 +148,20 @@ func TestExampleLibraryAndApp(t *testing.T) {
 		t.Fatalf("library stdout = %q", libOut)
 	}
 
+	demo, err := boq.New().Dir(filepath.Join(root, "examples", "demo")).Build()
+	if err != nil {
+		t.Fatalf("demo build: %s", err)
+	}
+	demoOut := CapturePrint(t, func() {
+		err = demo.Run()
+	})
+	if err != nil {
+		t.Fatalf("demo run: %s", err)
+	}
+	if demoOut != "Hello, Ada!\n" {
+		t.Fatalf("demo stdout = %q", demoOut)
+	}
+
 	app, err := boq.New().Dir(filepath.Join(root, "examples", "app")).Library(mathLib).Build()
 	if err != nil {
 		t.Fatalf("app build: %s", err)

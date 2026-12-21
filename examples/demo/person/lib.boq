@@ -1,0 +1,7 @@
+library "person";
+version "0.1.0";
+author "Boq";
+
+import("person.boq");
+
+export Person = Person;

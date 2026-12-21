@@ -83,6 +83,18 @@ func BuildDirTrace(dir string, libraries project.LibrarySet, log *trace.Logger) 
 			log.Printf("registered library %s -> %s", name, abs)
 		}
 	}
+	if kind == "app" {
+		local, err := project.DiscoverAppLibrariesTrace(abs, log)
+		if err != nil {
+			return nil, err
+		}
+		for name, dir := range local {
+			if err := libs.Register(name, dir); err != nil {
+				return nil, err
+			}
+			log.Printf("registered internal library %s -> %s", name, dir)
+		}
+	}
 	loader := &cacheLoader{building: map[string]bool{}, libraries: libs, rootDir: abs, trace: log}
 	if kind == "library" {
 		return loader.buildLibrary(abs)

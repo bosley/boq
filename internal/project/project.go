@@ -89,6 +89,41 @@ func EntryKind(dir string) (kind string, err error) {
 	}
 }
 
+// DiscoverAppLibraries registers immediate child directories of an app that
+// contain lib.boq. The library name comes from that lib.boq.
+func DiscoverAppLibraries(appDir string) (LibrarySet, error) {
+	return DiscoverAppLibrariesTrace(appDir, nil)
+}
+
+// DiscoverAppLibrariesTrace is DiscoverAppLibraries with optional verbose logging.
+func DiscoverAppLibrariesTrace(appDir string, log *trace.Logger) (LibrarySet, error) {
+	set := LibrarySet{}
+	entries, err := os.ReadDir(appDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name() == "build" {
+			continue
+		}
+		dir := filepath.Join(appDir, entry.Name())
+		libPath := filepath.Join(dir, LibFile)
+		if !fileExists(libPath) {
+			continue
+		}
+		log.Printf("internal library path %s", dir)
+		name, err := LibraryName(libPath)
+		if err != nil {
+			return nil, fmt.Errorf("internal library path %s: %s", dir, err)
+		}
+		log.Printf("  library %q", name)
+		if err := set.Register(name, dir); err != nil {
+			return nil, err
+		}
+	}
+	return set, nil
+}
+
 // LoadLibrarySet reads each library directory and indexes it by the name in lib.boq.
 func LoadLibrarySet(paths []string) (LibrarySet, error) {
 	return LoadLibrarySetTrace(paths, nil)

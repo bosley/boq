@@ -87,6 +87,39 @@ func TestLoadLibrarySetAndLookup(t *testing.T) {
 	}
 }
 
+func TestDiscoverAppLibraries(t *testing.T) {
+	root := t.TempDir()
+	person := filepath.Join(root, "person")
+	if err := os.Mkdir(person, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(person, LibFile), []byte("library \"person\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport n = 1;\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "build"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), []byte("skip"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	set, err := DiscoverAppLibraries(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := set.Dir("person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs, err := filepath.Abs(person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != abs {
+		t.Fatalf("dir = %q, want %q", got, abs)
+	}
+}
+
 func TestIsSourceImport(t *testing.T) {
 	if !IsSourceImport("add.boq") || !IsSourceImport("dir/add.boq") {
 		t.Fatal("expected .boq paths to be source imports")

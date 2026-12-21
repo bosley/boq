@@ -144,7 +144,7 @@ func TestCLILibraryAndAppDirs(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("app compile exit %d stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "demo.boqc") {
+	if !strings.Contains(stdout, "application-example.boqc") {
 		t.Fatalf("app compile stdout = %q", stdout)
 	}
 
@@ -154,6 +154,14 @@ func TestCLILibraryAndAppDirs(t *testing.T) {
 	}
 	if stdout != "5\n12\n" {
 		t.Fatalf("app stdout = %q", stdout)
+	}
+
+	stdout, stderr, code = runBoqc(t, filepath.Join(root, "examples", "demo"))
+	if code != 0 {
+		t.Fatalf("demo run exit %d stderr=%q", code, stderr)
+	}
+	if stdout != "Hello, Ada!\n" {
+		t.Fatalf("demo stdout = %q", stdout)
 	}
 
 	_, stderr, code = runBoqc(t, filepath.Join(root, "examples", "app"))

@@ -1,0 +1,8 @@
+import("person");
+
+export main = env({
+  export run = func() {
+    let ada = Person("Ada");
+    print(ada.greet());
+  };
+});

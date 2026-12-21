@@ -368,6 +368,36 @@ func TestNestedSourceImportInvalidatesHash(t *testing.T) {
 	}
 }
 
+func TestAppBuildDiscoversInternalLibrary(t *testing.T) {
+	root := t.TempDir()
+	appDir := filepath.Join(root, "demo")
+	libDir := filepath.Join(appDir, "person")
+	if err := os.MkdirAll(libDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "lib.boq"), []byte("library \"person\";\nversion \"0.1.0\";\nauthor \"Boq\";\nexport Person = func(name) { return env({ export greet = func() { return \"Hello, \" + name + \"!\"; }; }); };\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "main.boq"), []byte("import(\"person\");\nexport main = env({\n  export run = func() {\n    let ada = Person(\"Ada\");\n    print(ada.greet());\n  };\n});\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.boq"), []byte("app \"demo\";\nversion \"0.1.0\";\nauthor \"Boq\";\nimport(\"main.boq\");\nmain.run();\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := BuildDir(appDir, nil)
+	if err != nil {
+		t.Fatalf("app build: %s", err)
+	}
+	machine := vm.New(&app.Bytecode)
+	if err := machine.Run(); err != nil {
+		t.Fatalf("app run: %s", err)
+	}
+	if _, err := os.Stat(filepath.Join(appDir, "build", "person.boqc")); err != nil {
+		t.Fatalf("expected internal library artifact: %s", err)
+	}
+}
+
 func TestAppBuildRequiresLibraryPath(t *testing.T) {
 	root := t.TempDir()
 	libDir := filepath.Join(root, "libs", "math")
