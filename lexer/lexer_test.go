@@ -67,129 +67,129 @@ let snake_case_with_question_mark? = true;
 		expectedLiteral string
 		expectedLine    int
 	}{
-		{token.Let, "let", 1},
-		{token.Identifier, "five", 1},
-		{token.Equal, "=", 1},
-		{token.Integer, "5", 1},
-		{token.Semicolon, ";", 1},
 		{token.Let, "let", 2},
-		{token.Identifier, "ten", 2},
+		{token.Identifier, "five", 2},
 		{token.Equal, "=", 2},
-		{token.Integer, "10", 2},
+		{token.Integer, "5", 2},
 		{token.Semicolon, ";", 2},
 		{token.Let, "let", 3},
-		{token.Identifier, "add", 3},
+		{token.Identifier, "ten", 3},
 		{token.Equal, "=", 3},
-		{token.Function, "func", 3},
-		{token.LeftParen, "(", 3},
-		{token.Identifier, "x", 3},
-		{token.Comma, ",", 3},
-		{token.Identifier, "y", 3},
-		{token.RightParen, ")", 3},
-		{token.LeftBrace, "{", 3},
+		{token.Integer, "10", 3},
+		{token.Semicolon, ";", 3},
+		{token.Let, "let", 4},
+		{token.Identifier, "add", 4},
+		{token.Equal, "=", 4},
+		{token.Function, "func", 4},
+		{token.LeftParen, "(", 4},
 		{token.Identifier, "x", 4},
-		{token.Plus, "+", 4},
+		{token.Comma, ",", 4},
 		{token.Identifier, "y", 4},
-		{token.Semicolon, ";", 4},
-		{token.RightBrace, "}", 5},
+		{token.RightParen, ")", 4},
+		{token.LeftBrace, "{", 4},
+		{token.Identifier, "x", 5},
+		{token.Plus, "+", 5},
+		{token.Identifier, "y", 5},
 		{token.Semicolon, ";", 5},
-		{token.Let, "let", 6},
-		{token.Identifier, "result", 6},
-		{token.Equal, "=", 6},
-		{token.Identifier, "add", 6},
-		{token.LeftParen, "(", 6},
-		{token.Identifier, "five", 6},
-		{token.Comma, ",", 6},
-		{token.Identifier, "ten", 6},
-		{token.RightParen, ")", 6},
+		{token.RightBrace, "}", 6},
 		{token.Semicolon, ";", 6},
-		{token.Bang, "!", 8},
-		{token.Minus, "-", 8},
-		{token.Star, "*", 8},
-		{token.Slash, "/", 8},
-		{token.Integer, "5", 8},
-		{token.Semicolon, ";", 8},
-		{token.Integer, "5", 9},
-		{token.Less, "<", 9},
-		{token.Integer, "10", 9},
-		{token.Greater, ">", 9},
+		{token.Let, "let", 7},
+		{token.Identifier, "result", 7},
+		{token.Equal, "=", 7},
+		{token.Identifier, "add", 7},
+		{token.LeftParen, "(", 7},
+		{token.Identifier, "five", 7},
+		{token.Comma, ",", 7},
+		{token.Identifier, "ten", 7},
+		{token.RightParen, ")", 7},
+		{token.Semicolon, ";", 7},
+		{token.Bang, "!", 9},
+		{token.Minus, "-", 9},
+		{token.Star, "*", 9},
+		{token.Slash, "/", 9},
 		{token.Integer, "5", 9},
 		{token.Semicolon, ";", 9},
-		{token.If, "if", 11},
-		{token.LeftParen, "(", 11},
-		{token.Integer, "5", 11},
-		{token.Less, "<", 11},
-		{token.Integer, "10", 11},
-		{token.RightParen, ")", 11},
-		{token.LeftBrace, "{", 11},
-		{token.Return, "return", 12},
-		{token.True, "true", 12},
-		{token.Semicolon, ";", 12},
-		{token.RightBrace, "}", 13},
-		{token.Else, "else", 13},
-		{token.LeftBrace, "{", 13},
-		{token.Return, "return", 14},
-		{token.False, "false", 14},
-		{token.Semicolon, ";", 14},
-		{token.RightBrace, "}", 15},
-		{token.Integer, "10", 17},
-		{token.EqualEqual, "==", 17},
-		{token.Integer, "10", 17},
-		{token.Semicolon, ";", 17},
+		{token.Integer, "5", 10},
+		{token.Less, "<", 10},
+		{token.Integer, "10", 10},
+		{token.Greater, ">", 10},
+		{token.Integer, "5", 10},
+		{token.Semicolon, ";", 10},
+		{token.If, "if", 12},
+		{token.LeftParen, "(", 12},
+		{token.Integer, "5", 12},
+		{token.Less, "<", 12},
+		{token.Integer, "10", 12},
+		{token.RightParen, ")", 12},
+		{token.LeftBrace, "{", 12},
+		{token.Return, "return", 13},
+		{token.True, "true", 13},
+		{token.Semicolon, ";", 13},
+		{token.RightBrace, "}", 14},
+		{token.Else, "else", 14},
+		{token.LeftBrace, "{", 14},
+		{token.Return, "return", 15},
+		{token.False, "false", 15},
+		{token.Semicolon, ";", 15},
+		{token.RightBrace, "}", 16},
 		{token.Integer, "10", 18},
-		{token.BangEqual, "!=", 18},
-		{token.Integer, "9", 18},
+		{token.EqualEqual, "==", 18},
+		{token.Integer, "10", 18},
 		{token.Semicolon, ";", 18},
-		{token.String, "foobar", 20},
-		{token.String, "foo bar", 21},
-		{token.LeftBracket, "[", 25},
-		{token.Integer, "1", 25},
-		{token.Comma, ",", 25},
-		{token.Integer, "2", 25},
-		{token.RightBracket, "]", 25},
-		{token.Semicolon, ";", 25},
-		{token.LeftBrace, "{", 27},
-		{token.String, "foo", 27},
-		{token.Colon, ":", 27},
-		{token.String, "bar", 27},
-		{token.RightBrace, "}", 27},
-		{token.True, "true", 29},
-		{token.And, "&&", 29},
-		{token.False, "false", 29},
-		{token.Semicolon, ";", 29},
+		{token.Integer, "10", 19},
+		{token.BangEqual, "!=", 19},
+		{token.Integer, "9", 19},
+		{token.Semicolon, ";", 19},
+		{token.String, "foobar", 21},
+		{token.String, "foo bar", 22},
+		{token.LeftBracket, "[", 26},
+		{token.Integer, "1", 26},
+		{token.Comma, ",", 26},
+		{token.Integer, "2", 26},
+		{token.RightBracket, "]", 26},
+		{token.Semicolon, ";", 26},
+		{token.LeftBrace, "{", 28},
+		{token.String, "foo", 28},
+		{token.Colon, ":", 28},
+		{token.String, "bar", 28},
+		{token.RightBrace, "}", 28},
 		{token.True, "true", 30},
-		{token.Or, "||", 30},
+		{token.And, "&&", 30},
 		{token.False, "false", 30},
 		{token.Semicolon, ";", 30},
-		{token.Integer, "10", 33},
-		{token.Integer, "10", 35},
-		{token.Const, "const", 37},
-		{token.Identifier, "cantChangeMe", 37},
-		{token.Equal, "=", 37},
-		{token.String, "neato", 37},
-		{token.Semicolon, ";", 37},
-		{token.Integer, "10", 39},
-		{token.Mod, "%", 39},
-		{token.Integer, "3", 39},
-		{token.Semicolon, ";", 39},
-		{token.Identifier, "five", 41},
-		{token.PlusPlus, "++", 41},
+		{token.True, "true", 31},
+		{token.Or, "||", 31},
+		{token.False, "false", 31},
+		{token.Semicolon, ";", 31},
+		{token.Integer, "10", 34},
+		{token.Integer, "10", 36},
+		{token.Const, "const", 38},
+		{token.Identifier, "cantChangeMe", 38},
+		{token.Equal, "=", 38},
+		{token.String, "neato", 38},
+		{token.Semicolon, ";", 38},
+		{token.Integer, "10", 40},
+		{token.Mod, "%", 40},
+		{token.Integer, "3", 40},
+		{token.Semicolon, ";", 40},
 		{token.Identifier, "five", 42},
-		{token.MinusMinus, "--", 42},
-		{token.Integer, "5", 44},
-		{token.GreaterEqual, ">=", 44},
-		{token.Integer, "5", 44},
-		{token.Semicolon, ";", 44},
+		{token.PlusPlus, "++", 42},
+		{token.Identifier, "five", 43},
+		{token.MinusMinus, "--", 43},
 		{token.Integer, "5", 45},
-		{token.LessEqual, "<=", 45},
+		{token.GreaterEqual, ">=", 45},
 		{token.Integer, "5", 45},
 		{token.Semicolon, ";", 45},
-		{token.Let, "let", 49},
-		{token.Identifier, "snake_case_with_question_mark?", 49},
-		{token.Equal, "=", 49},
-		{token.True, "true", 49},
-		{token.Semicolon, ";", 49},
-		{token.EOF, "", 50},
+		{token.Integer, "5", 46},
+		{token.LessEqual, "<=", 46},
+		{token.Integer, "5", 46},
+		{token.Semicolon, ";", 46},
+		{token.Let, "let", 52},
+		{token.Identifier, "snake_case_with_question_mark?", 52},
+		{token.Equal, "=", 52},
+		{token.True, "true", 52},
+		{token.Semicolon, ";", 52},
+		{token.EOF, "", 53},
 	}
 
 	l := New(input)
@@ -208,5 +208,62 @@ let snake_case_with_question_mark? = true;
 		if token.Line != tt.expectedLine {
 			t.Fatalf("tests[%d] - line wrong. Expected: %q, Got: %q", i, tt.expectedLine, token.Line)
 		}
+	}
+}
+
+func TestLineNumbersStartAtOne(t *testing.T) {
+	l := New("let x = 1;\nx + 1")
+
+	tests := []struct {
+		expectedType token.Type
+		expectedLine int
+	}{
+		{token.Let, 1},
+		{token.Identifier, 1},
+		{token.Equal, 1},
+		{token.Integer, 1},
+		{token.Semicolon, 1},
+		{token.Identifier, 2},
+		{token.Plus, 2},
+		{token.Integer, 2},
+		{token.EOF, 2},
+	}
+
+	for i, tt := range tests {
+		tok := l.NextToken()
+		if tok.Type != tt.expectedType {
+			t.Fatalf("tests[%d] - tokentype wrong. Expected: %q, Got: %q", i, tt.expectedType, tok.Type)
+		}
+		if tok.Line != tt.expectedLine {
+			t.Fatalf("tests[%d] - line wrong. Expected: %d, Got: %d", i, tt.expectedLine, tok.Line)
+		}
+	}
+}
+
+func TestMultiLineCommentCountsNewlines(t *testing.T) {
+	l := New("1\n/*\ncomment\n*/\n2")
+
+	first := l.NextToken()
+	if first.Type != token.Integer || first.Literal != "1" || first.Line != 1 {
+		t.Fatalf("first token wrong. Got type=%q literal=%q line=%d", first.Type, first.Literal, first.Line)
+	}
+
+	second := l.NextToken()
+	if second.Type != token.Integer || second.Literal != "2" || second.Line != 5 {
+		t.Fatalf("token after multiline comment wrong. Got type=%q literal=%q line=%d", second.Type, second.Literal, second.Line)
+	}
+}
+
+func TestIllegalAmpersandAndPipe(t *testing.T) {
+	l := New("& |")
+
+	amp := l.NextToken()
+	if amp.Type != token.Illegal || amp.Literal != "&" || amp.Line != 1 {
+		t.Fatalf("expected illegal '&', got type=%q literal=%q line=%d", amp.Type, amp.Literal, amp.Line)
+	}
+
+	pipe := l.NextToken()
+	if pipe.Type != token.Illegal || pipe.Literal != "|" || pipe.Line != 1 {
+		t.Fatalf("expected illegal '|', got type=%q literal=%q line=%d", pipe.Type, pipe.Literal, pipe.Line)
 	}
 }

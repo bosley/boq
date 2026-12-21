@@ -410,6 +410,22 @@ func TestOperatorPrecedenceParsing(t *testing.T) {
 			"add(a * b[2], b[1], 2 * [1, 2][1])",
 			"add((a * (b[2])), (b[1]), (2 * ([1, 2][1])))",
 		},
+		{
+			"a == b && c",
+			"((a == b) && c)",
+		},
+		{
+			"a || b == c",
+			"(a || (b == c))",
+		},
+		{
+			"a == b && c == d",
+			"((a == b) && (c == d))",
+		},
+		{
+			"a && b || c && d",
+			"(((a && b) || c) && d)",
+		},
 	}
 
 	for _, tt := range tests {

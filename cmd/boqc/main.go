@@ -85,11 +85,6 @@ func runBytecode(bytecode compiler.Bytecode) {
 	if err := machine.Run(); err != nil {
 		fail("vm error: %s", err)
 	}
-
-	lastPopped := machine.LastPoppedStackElement()
-	if lastPopped != nil {
-		fmt.Println(lastPopped.Inspect())
-	}
 }
 
 func bytecodeOutputPath(src, override string) string {

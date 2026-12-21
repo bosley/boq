@@ -15,7 +15,7 @@ type Lexer struct {
 
 // New creates and returns a pointer to the Lexer
 func New(input string) *Lexer {
-	l := &Lexer{input: []rune(input)}
+	l := &Lexer{input: []rune(input), line: 1}
 	l.readChar()
 	return l
 }
@@ -103,6 +103,10 @@ func (l *Lexer) skipMultiLineComment() {
 	for !endFound {
 		if l.char == 0 {
 			endFound = true
+		}
+
+		if l.char == '\n' {
+			l.line++
 		}
 
 		if l.char == '*' && l.peek() == '/' {
@@ -216,12 +220,16 @@ func (l *Lexer) NextToken() token.Token {
 			ch := l.char
 			l.readChar()
 			t = newToken(token.And, l.line, ch, l.char)
+		} else {
+			t = newToken(token.Illegal, l.line, l.char)
 		}
 	case '|':
 		if l.peek() == '|' {
 			ch := l.char
 			l.readChar()
 			t = newToken(token.Or, l.line, ch, l.char)
+		} else {
+			t = newToken(token.Illegal, l.line, l.char)
 		}
 	case ',':
 		t = newToken(token.Comma, l.line, l.char)

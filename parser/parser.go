@@ -15,8 +15,8 @@ import (
 // Define operator precedence constants
 const (
 	Lowest      = iota + 1
-	Equals      // =
 	Logical     // && and ||
+	Equals      // == and !=
 	LessGreater // > or <
 	Sum         // +
 	Product     // *

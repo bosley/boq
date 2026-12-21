@@ -32,6 +32,10 @@ func TestEvalIntegerExpression(t *testing.T) {
 		{"(10 % 3) + 8 % 3", 3},
 		{"let five = 5; five++; five", 6},
 		{"let five = 5; five--; five", 4},
+		{"let five = 5; five++", 5},
+		{"let x = 0; false && (x++); x", 0},
+		{"let x = 0; true || (x++); x", 0},
+		{"let x = 0; true && (x++); x", 1},
 	}
 
 	for _, tt := range tests {
@@ -85,6 +89,10 @@ func TestEvalBooleanExpression(t *testing.T) {
 		{"true && [1, 2]", true},
 		{"true && {}", false},
 		{"true && { \"key\": \"value\" }", true},
+		{"1 == 1 && 2 == 2", true},
+		{"1 == 2 || 3 == 3", true},
+		{"0 && true", false},
+		{"1 || false", true},
 	}
 
 	for _, tt := range tests {
@@ -221,27 +229,27 @@ func TestErrorHandling(t *testing.T) {
 	}{
 		{
 			"5 + true;",
-			"Line 0: Type mismatch: INTEGER + BOOLEAN",
+			"Line 1: Type mismatch: INTEGER + BOOLEAN",
 		},
 		{
 			"5 + true; 5;",
-			"Line 0: Type mismatch: INTEGER + BOOLEAN",
+			"Line 1: Type mismatch: INTEGER + BOOLEAN",
 		},
 		{
 			"-true",
-			"Line 0: Unknown operator: -BOOLEAN",
+			"Line 1: Unknown operator: -BOOLEAN",
 		},
 		{
 			"true + false;",
-			"Line 0: Unknown operator: BOOLEAN + BOOLEAN",
+			"Line 1: Unknown operator: BOOLEAN + BOOLEAN",
 		},
 		{
 			"5; true + false; 5",
-			"Line 0: Unknown operator: BOOLEAN + BOOLEAN",
+			"Line 1: Unknown operator: BOOLEAN + BOOLEAN",
 		},
 		{
 			"if (10 > 1) { true + false; }",
-			"Line 0: Unknown operator: BOOLEAN + BOOLEAN",
+			"Line 1: Unknown operator: BOOLEAN + BOOLEAN",
 		},
 		{
 			`
@@ -253,19 +261,27 @@ if (10 > 1) {
   return 1;
 }
 `,
-			"Line 3: Unknown operator: BOOLEAN + BOOLEAN",
+			"Line 4: Unknown operator: BOOLEAN + BOOLEAN",
 		},
 		{
 			"foobar",
-			"Line 0: Identifier not found: foobar",
+			"Line 1: Identifier not found: foobar",
 		},
 		{
 			`"Hello" - "World"`,
-			"Line 0: Unknown operator: STRING - STRING",
+			"Line 1: Unknown operator: STRING - STRING",
 		},
 		{
 			`{"name": "Monkey"}[func(x) { x }];`,
-			"Line 0: Unusable as a hash key: FUNCTION",
+			"Line 1: Unusable as a hash key: FUNCTION",
+		},
+		{
+			"1 / 0",
+			"Line 1: division by zero",
+		},
+		{
+			"1 % 0",
+			"Line 1: modulo by zero",
 		},
 	}
 
@@ -604,15 +620,15 @@ func TestHashIndexExpressions(t *testing.T) {
 		},
 		{
 			`func(){}(1)`,
-			"Line 0: Wrong number of arguments: expected 0, got 1",
+			"Line 1: Wrong number of arguments: expected 0, got 1",
 		},
 		{
 			`func(a){a}(0, 0, 0, 0, 0)`,
-			"Line 0: Wrong number of arguments: expected 1, got 5",
+			"Line 1: Wrong number of arguments: expected 1, got 5",
 		},
 		{
 			`func(a, b){a + b}()`,
-			"Line 0: Wrong number of arguments: expected 2, got 0",
+			"Line 1: Wrong number of arguments: expected 2, got 0",
 		},
 		{
 			`{5: 5}[5]`,

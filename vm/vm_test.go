@@ -36,6 +36,25 @@ func TestIntegerArithmetic(t *testing.T) {
 	runVMTests(t, tests)
 }
 
+func TestDivisionAndModuloByZero(t *testing.T) {
+	tests := []string{"1 / 0", "1 % 0"}
+
+	for _, input := range tests {
+		program := parse(input)
+		comp := compiler.New()
+		err := comp.Compile(program)
+		if err != nil {
+			t.Fatalf("compiler error: %s", err)
+		}
+
+		machine := New(comp.Bytecode())
+		err = machine.Run()
+		if err == nil {
+			t.Fatalf("expected VM error for %q", input)
+		}
+	}
+}
+
 func TestBooleanExpressions(t *testing.T) {
 	tests := []vmTestCase{
 		{"true", true},
@@ -77,6 +96,12 @@ func TestBooleanExpressions(t *testing.T) {
 		{"true || false", true},
 		{"!(true || false)", false},
 		{"!(if (true && false) { 5; })", true},
+		{"true && 1", true},
+		{"true && 0", false},
+		{"0 && true", false},
+		{"1 || false", true},
+		{"1 == 1 && 2 == 2", true},
+		{"1 == 2 || 3 == 3", true},
 	}
 
 	runVMTests(t, tests)
@@ -235,6 +260,77 @@ func TestFunctionsWithReturnStatement(t *testing.T) {
 				postfixReturn();
 		`,
 			expected: 2,
+		},
+		{
+			input: `
+				let one = 1;
+				one++;
+		`,
+			expected: 1,
+		},
+		{
+			input: `
+				let one = 1;
+				let old = one++;
+				old;
+		`,
+			expected: 1,
+		},
+		{
+			input: `
+				let one = 1;
+				one++;
+				one;
+		`,
+			expected: 2,
+		},
+		{
+			input: `
+				let outer = func() {
+					let n = 1;
+					let inner = func() { n++; };
+					let old = inner();
+					old + n;
+				};
+				outer();
+		`,
+			expected: 3,
+		},
+		{
+			input: `
+				let makeCounter = func() {
+					let n = 0;
+					return func() { n++; n; };
+				};
+				let counter = makeCounter();
+				counter();
+				counter();
+		`,
+			expected: 2,
+		},
+		{
+			input: `
+				let x = 0;
+				false && (x++);
+				x;
+		`,
+			expected: 0,
+		},
+		{
+			input: `
+				let x = 0;
+				true || (x++);
+				x;
+		`,
+			expected: 0,
+		},
+		{
+			input: `
+				let x = 0;
+				true && (x++);
+				x;
+		`,
+			expected: 1,
 		},
 	}
 

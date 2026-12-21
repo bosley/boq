@@ -118,6 +118,10 @@ const (
 	OpClosure
 	OpGetFree
 	OpCurrentClosure
+
+	// Short-circuit jumps that use the same truthiness as && / ||
+	OpJumpNotTruthyCoerce
+	OpJumpTruthyCoerce
 )
 
 // Definition for an opcode. Name helps to make an Opcode readable and OperandWidths
@@ -167,8 +171,10 @@ var definitions = map[Opcode]*Definition{
 	// the operand of OpConstant is also two bytes wide. The second operand, one byte wide, specifies how many
 	// free variables sit on the stack and need to be transferred to the about-to-be-created closure.
 	OpClosure:        {"OpClosure", []int{2, 1}},
-	OpGetFree:        {"OpGetFree", []int{1}},
-	OpCurrentClosure: {"OpCurrentClosure", []int{}},
+	OpGetFree:             {"OpGetFree", []int{1}},
+	OpCurrentClosure:      {"OpCurrentClosure", []int{}},
+	OpJumpNotTruthyCoerce: {"OpJumpNotTruthyCoerce", []int{2}},
+	OpJumpTruthyCoerce:    {"OpJumpTruthyCoerce", []int{2}},
 }
 
 // Lookup finds a definition by opcode. It returns it if it is found otherwise returns an error

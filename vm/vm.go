@@ -99,7 +99,11 @@ func (vm *VM) Run() error {
 		case code.OpConstant:
 			constIndex := code.ReadUint16(ins[ip+1:])
 			vm.currentFrame().ip += 2
-			err := vm.push(vm.constants[constIndex])
+			constant := vm.constants[constIndex]
+			if integer, ok := constant.(*object.Integer); ok {
+				constant = &object.Integer{Value: integer.Value}
+			}
+			err := vm.push(constant)
 			if err != nil {
 				return err
 			}
@@ -164,6 +168,22 @@ func (vm *VM) Run() error {
 			vm.currentFrame().ip += 2
 			condition := vm.pop()
 			if !isTruthy(condition) {
+				vm.currentFrame().ip = pos - 1
+			}
+
+		case code.OpJumpNotTruthyCoerce:
+			pos := int(code.ReadUint16(ins[ip+1:]))
+			vm.currentFrame().ip += 2
+			condition := vm.pop()
+			if !coerceObjToNativeBool(condition) {
+				vm.currentFrame().ip = pos - 1
+			}
+
+		case code.OpJumpTruthyCoerce:
+			pos := int(code.ReadUint16(ins[ip+1:]))
+			vm.currentFrame().ip += 2
+			condition := vm.pop()
+			if coerceObjToNativeBool(condition) {
 				vm.currentFrame().ip = pos - 1
 			}
 
@@ -363,8 +383,14 @@ func (vm *VM) executeBinaryIntegerOperation(op code.Opcode, left, right object.O
 	case code.OpMul:
 		result = leftValue * rightValue
 	case code.OpDiv:
+		if rightValue == 0 {
+			return fmt.Errorf("division by zero")
+		}
 		result = leftValue / rightValue
 	case code.OpMod:
+		if rightValue == 0 {
+			return fmt.Errorf("modulo by zero")
+		}
 		result = leftValue % rightValue
 	default:
 		return fmt.Errorf("unknown integer operator: %d", op)
@@ -500,33 +526,48 @@ func (vm *VM) executeMinusOperator() error {
 }
 
 func (vm *VM) executePostfixOperator(op code.Opcode, ins code.Instructions, ip int) error {
-	// Get the operand, must be an integer identifier
 	operand := vm.pop()
 	if operand.Type() != object.IntegerObj {
 		return fmt.Errorf("invalid left-hand side expression in postfix operation: %s", operand.Type())
 	}
 
-	// Increment or decrement the operand based on opcode
+	integer := operand.(*object.Integer)
+	oldValue := integer.Value
+
 	if op == code.OpPlusPlus {
-		operand.(*object.Integer).Value++
+		integer.Value++
 	} else {
-		operand.(*object.Integer).Value--
+		integer.Value--
 	}
 
-	// Based on whether the operand was a global or local binding, set the new
-	// updated operand appropriately
-	if code.Opcode(ins[ip-3]) == code.OpGetGlobal {
-		globalIndex := code.ReadUint16(ins[ip-5:])
-		vm.currentFrame().ip++
-		vm.globals[globalIndex] = operand
-	} else if code.Opcode(ins[ip-2]) == code.OpGetLocal {
-		localIndex := code.ReadUint8(ins[ip-3:])
-		vm.currentFrame().ip++
+	if err := vm.writePostfixBinding(ins, ip, integer); err != nil {
+		return err
+	}
+
+	return vm.push(&object.Integer{Value: oldValue})
+}
+
+func (vm *VM) writePostfixBinding(ins code.Instructions, ip int, integer *object.Integer) error {
+	if ip >= 3 && code.Opcode(ins[ip-3]) == code.OpGetGlobal {
+		globalIndex := code.ReadUint16(ins[ip-2:])
+		vm.globals[globalIndex] = integer
+		return nil
+	}
+
+	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetLocal {
+		localIndex := code.ReadUint8(ins[ip-1:])
 		frame := vm.currentFrame()
-		vm.stack[frame.basePointer+int(localIndex)] = operand
+		vm.stack[frame.basePointer+int(localIndex)] = integer
+		return nil
 	}
 
-	return nil
+	if ip >= 2 && code.Opcode(ins[ip-2]) == code.OpGetFree {
+		freeIndex := code.ReadUint8(ins[ip-1:])
+		vm.currentFrame().closure.Free[freeIndex] = integer
+		return nil
+	}
+
+	return fmt.Errorf("invalid left-hand side expression in postfix operation")
 }
 
 func (vm *VM) buildArray(startIndex, endIndex int) object.Object {

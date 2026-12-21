@@ -69,6 +69,10 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalPrefixExpr(node.Operator, right, node.Token.Line)
 
 	case *ast.InfixExpression:
+		if node.Operator == "&&" || node.Operator == "||" {
+			return evalLogicalExpr(node, env)
+		}
+
 		left := Eval(node.Left, env)
 		if isError(left) {
 			return left
@@ -270,6 +274,28 @@ func evalPostfixExpr(env *object.Environment, operator string, node *ast.Postfix
 	}
 }
 
+func evalLogicalExpr(node *ast.InfixExpression, env *object.Environment) object.Object {
+	left := Eval(node.Left, env)
+	if isError(left) {
+		return left
+	}
+
+	if node.Operator == "&&" {
+		if !coerceObjToNativeBool(left) {
+			return False
+		}
+	} else if coerceObjToNativeBool(left) {
+		return True
+	}
+
+	right := Eval(node.Right, env)
+	if isError(right) {
+		return right
+	}
+
+	return nativeBoolToBooleanObj(coerceObjToNativeBool(right))
+}
+
 func evalInfixExpr(operator string, left, right object.Object, line int) object.Object {
 	switch {
 	case left.Type() == object.IntegerObj && right.Type() == object.IntegerObj:
@@ -332,8 +358,14 @@ func evalIntegerInfixExpr(operator string, left, right object.Object, line int) 
 	case "*":
 		return &object.Integer{Value: leftVal * rightVal}
 	case "/":
+		if rightVal == 0 {
+			return newError("Line %d: division by zero", line)
+		}
 		return &object.Integer{Value: leftVal / rightVal}
 	case "%":
+		if rightVal == 0 {
+			return newError("Line %d: modulo by zero", line)
+		}
 		return &object.Integer{Value: leftVal % rightVal}
 	case "<":
 		return nativeBoolToBooleanObj(leftVal < rightVal)

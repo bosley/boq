@@ -123,6 +123,33 @@ func TestPostfixIncrementAndDecrement(t *testing.T) {
 				code.Make(code.OpPop),
 			},
 		},
+		{
+			input: `
+				func() {
+					let n = 1;
+					func() { n++; }
+				}
+			`,
+			expectedConstants: []interface{}{
+				1,
+				[]code.Instructions{
+					code.Make(code.OpGetFree, 0),
+					code.Make(code.OpPlusPlus),
+					code.Make(code.OpReturnValue),
+				},
+				[]code.Instructions{
+					code.Make(code.OpConstant, 0),
+					code.Make(code.OpSetLocal, 0),
+					code.Make(code.OpGetLocal, 0),
+					code.Make(code.OpClosure, 1, 1),
+					code.Make(code.OpReturnValue),
+				},
+			},
+			expectedInstructions: []code.Instructions{
+				code.Make(code.OpClosure, 2, 0),
+				code.Make(code.OpPop),
+			},
+		},
 	}
 
 	runCompilerTests(t, tests)
@@ -231,8 +258,12 @@ func TestBooleanExpressions(t *testing.T) {
 			expectedConstants: []interface{}{},
 			expectedInstructions: []code.Instructions{
 				code.Make(code.OpTrue),
+				code.Make(code.OpJumpNotTruthyCoerce, 12),
 				code.Make(code.OpFalse),
-				code.Make(code.OpAnd),
+				code.Make(code.OpJumpNotTruthyCoerce, 12),
+				code.Make(code.OpTrue),
+				code.Make(code.OpJump, 13),
+				code.Make(code.OpFalse),
 				code.Make(code.OpPop),
 			},
 		},
@@ -241,8 +272,12 @@ func TestBooleanExpressions(t *testing.T) {
 			expectedConstants: []interface{}{},
 			expectedInstructions: []code.Instructions{
 				code.Make(code.OpTrue),
+				code.Make(code.OpJumpTruthyCoerce, 12),
 				code.Make(code.OpFalse),
-				code.Make(code.OpOr),
+				code.Make(code.OpJumpTruthyCoerce, 12),
+				code.Make(code.OpFalse),
+				code.Make(code.OpJump, 13),
+				code.Make(code.OpTrue),
 				code.Make(code.OpPop),
 			},
 		},

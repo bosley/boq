@@ -145,6 +145,10 @@ func (c *Compiler) Compile(node ast.Node) error {
 			return nil
 		}
 
+		if node.Operator == "&&" || node.Operator == "||" {
+			return c.compileLogicalExpression(node)
+		}
+
 		err := c.Compile(node.Left)
 		if err != nil {
 			return err
@@ -174,10 +178,6 @@ func (c *Compiler) Compile(node ast.Node) error {
 			c.emit(code.OpEqualEqual)
 		case "!=":
 			c.emit(code.OpNotEqual)
-		case "&&":
-			c.emit(code.OpAnd)
-		case "||":
-			c.emit(code.OpOr)
 		default:
 			return fmt.Errorf("unknown operator %s", node.Operator)
 		}
@@ -214,11 +214,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 			return fmt.Errorf("undefined variable %s", node.TokenLiteral())
 		}
 
-		if symbol.Scope == GlobalScope {
-			c.emit(code.OpGetGlobal, symbol.Index)
-		} else {
-			c.emit(code.OpGetLocal, symbol.Index)
-		}
+		c.loadSymbol(symbol)
 
 		switch node.Operator {
 		case "++":
@@ -430,6 +426,55 @@ func (c *Compiler) Compile(node ast.Node) error {
 		c.emit(code.OpCall, len(node.Arguments))
 	}
 
+	return nil
+}
+
+func (c *Compiler) compileLogicalExpression(node *ast.InfixExpression) error {
+	err := c.Compile(node.Left)
+	if err != nil {
+		return err
+	}
+
+	if node.Operator == "&&" {
+		jumpLeftPos := c.emit(code.OpJumpNotTruthyCoerce, 9999)
+
+		err = c.Compile(node.Right)
+		if err != nil {
+			return err
+		}
+
+		jumpRightPos := c.emit(code.OpJumpNotTruthyCoerce, 9999)
+		c.emit(code.OpTrue)
+		jumpEndPos := c.emit(code.OpJump, 9999)
+
+		falsePos := len(c.currentInstructions())
+		c.changeOperand(jumpLeftPos, falsePos)
+		c.changeOperand(jumpRightPos, falsePos)
+		c.emit(code.OpFalse)
+
+		endPos := len(c.currentInstructions())
+		c.changeOperand(jumpEndPos, endPos)
+		return nil
+	}
+
+	jumpLeftPos := c.emit(code.OpJumpTruthyCoerce, 9999)
+
+	err = c.Compile(node.Right)
+	if err != nil {
+		return err
+	}
+
+	jumpRightPos := c.emit(code.OpJumpTruthyCoerce, 9999)
+	c.emit(code.OpFalse)
+	jumpEndPos := c.emit(code.OpJump, 9999)
+
+	truePos := len(c.currentInstructions())
+	c.changeOperand(jumpLeftPos, truePos)
+	c.changeOperand(jumpRightPos, truePos)
+	c.emit(code.OpTrue)
+
+	endPos := len(c.currentInstructions())
+	c.changeOperand(jumpEndPos, endPos)
 	return nil
 }
 
