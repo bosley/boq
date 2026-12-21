@@ -1,17 +1,16 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/bosley/boq/internal/compiler"
+	"github.com/bosley/boq"
 	"github.com/bosley/boq/internal/diag"
-	"github.com/bosley/boq/internal/origin"
 	"github.com/bosley/boq/internal/repl"
-	"github.com/bosley/boq/internal/vm"
 )
 
 func main() {
@@ -36,54 +35,40 @@ func main() {
 		if *compileOnly || *output != "" {
 			failDiag(diag.Driver(diag.E0004, "cannot compile a bytecode file"))
 		}
-		runBytecodeFile(path)
+		runPath(path)
 		return
 	}
 
-	bytecode := compileSource(path)
+	prog := buildProgram(path)
 	if *compileOnly {
+		if err := prog.Compile(); err != nil {
+			failProgram(err)
+		}
 		outPath := bytecodeOutputPath(path, *output)
-		if err := bytecode.Save(outPath); err != nil {
-			failDiag(diag.Driver(diag.E0006, err.Error()))
+		if err := prog.Save(outPath); err != nil {
+			failProgram(err)
 		}
 		fmt.Println(outPath)
 		return
 	}
 
-	runBytecode(bytecode)
+	if err := prog.Run(); err != nil {
+		failProgram(err)
+	}
 }
 
-func compileSource(path string) compiler.Bytecode {
-	originator := origin.FromFile(path)
-	originator.Reset()
-
-	if !originator.Ready() {
-		failDiag(diag.Driver(diag.E0001, "source file not found: "+path))
+func buildProgram(path string) *boq.Program {
+	prog, err := boq.New().File(path).Build()
+	if err != nil {
+		failProgram(err)
 	}
-
-	bytecode := originator.Bytecode()
-	if errs := originator.Errors(); len(errs) > 0 {
-		failErrors(errs, originator.Sources())
-	}
-	return bytecode
+	return prog
 }
 
-func runBytecodeFile(path string) {
-	if !fileExists(path) {
-		fail("file not found: %s", path)
-	}
-
-	var bytecode compiler.Bytecode
-	if err := bytecode.Load(path); err != nil {
-		fail("%s", err)
-	}
-	runBytecode(bytecode)
-}
-
-func runBytecode(bytecode compiler.Bytecode) {
-	machine := vm.New(&bytecode)
-	if err := machine.Run(); err != nil {
-		fail("vm error: %s", err)
+func runPath(path string) {
+	prog := buildProgram(path)
+	if err := prog.Run(); err != nil {
+		failProgram(err)
 	}
 }
 
@@ -97,9 +82,16 @@ func bytecodeOutputPath(src, override string) string {
 	return filepath.Clean(src) + ".boqc"
 }
 
-func failErrors(errs []diag.Diagnostic, sources map[string]string) {
-	diag.Render(os.Stderr, errs, sources, diag.ColorEnabled(os.Stderr), true)
-	os.Exit(1)
+func failProgram(err error) {
+	var ee *boq.Error
+	if errors.As(err, &ee) {
+		if len(ee.Diagnostics) > 0 {
+			ee.Render(os.Stderr, boq.ColorEnabled(os.Stderr), ee.Abort)
+			os.Exit(1)
+		}
+		fail("%s", ee.Error())
+	}
+	fail("%s", err)
 }
 
 func failDiag(d diag.Diagnostic) {
@@ -110,9 +102,4 @@ func failDiag(d diag.Diagnostic) {
 func fail(format string, args ...interface{}) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
-}
-
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
 }

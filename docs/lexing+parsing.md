@@ -643,9 +643,9 @@ flowchart TD
 
 | Path | Parse entry | Next step |
 |------|-------------|-----------|
-| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`origin.FromFile`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
+| [`cmd/boqc`](../cmd/boqc/main.go) file run or `-c` | [`boq.Program`](../program.go) → [`origin.FromFile`](../internal/origin/file_originator.go) → `parser.Parse` | [`compiler.Compile`](../internal/compiler/compiler.go) then [`vm.Run`](../internal/vm/vm.go) |
 | REPL [`internal/repl`](../internal/repl/repl.go) | [`origin.FromLine`](../internal/origin/line_originator.go) → `parser.Parse` | `compiler.NewWithState` then VM; last popped value is printed |
-| [`cmd/benchmark`](../cmd/benchmark/main.go) `-engine vm` | `lexer.New` + `parser.New` + `ParseProgram` | compiler then VM |
+| [`cmd/benchmark`](../cmd/benchmark/main.go) `-engine vm` | [`boq.New().Source`](../builder.go) | compile then VM through `boq.Program` |
 | benchmark `-engine eval` | same parse | [`evaluator.Eval`](../internal/evaluator/evaluator.go) |
 | evaluator / compiler / VM tests | `lexer.New` + `parser.New` | compile or eval the returned tree |
 

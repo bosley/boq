@@ -55,17 +55,17 @@ Build and CLI details are in the project [README](../README.md) and [docs/readme
 | Command | VM entry |
 |---------|----------|
 | `go run ./cmd/boqc` | REPL: compile each line, `vm.NewWithGlobalsState`, print `LastPoppedStackElement` |
-| `go run ./cmd/boqc file.boq` | Compile, `vm.New`, `Run`. Prints program `print` output |
-| `go run ./cmd/boqc file.boqc` | `Bytecode.Load`, then the same `vm.New` / `Run` path |
-| `go run ./cmd/boqc -c file.boq` | Compile and save bytecode. The VM stays idle |
-| `go run ./cmd/benchmark -engine=vm` | Time `Run` on a Fibonacci program and print the last popped value |
+| `go run ./cmd/boqc file.boq` | [`boq.Program.Run`](../program.go) compiles, then `vm.New` and `Run`. Prints program `print` output |
+| `go run ./cmd/boqc file.boqc` | `boq.Program.Run` loads bytecode, then the same `vm.New` / `Run` path |
+| `go run ./cmd/boqc -c file.boq` | `boq.Program.Compile` and `Save`. The VM stays idle |
+| `go run ./cmd/benchmark -engine=vm` | Time `boq.Program.Run` on a Fibonacci program and print `Result` |
 
 File execution in [`cmd/boqc/main.go`](../cmd/boqc/main.go):
 
 ```go
-machine := vm.New(&bytecode)
-if err := machine.Run(); err != nil {
-    fail("vm error: %s", err)
+prog := buildProgram(path)
+if err := prog.Run(); err != nil {
+    failProgram(err)
 }
 ```
 

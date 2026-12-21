@@ -50,6 +50,22 @@ Flags must come before the file path.
 
 The REPL keeps globals across lines and prints the last value of each line. Running a file prints only what the program writes with `print`.
 
+### Embed in Go
+
+Other Go programs import `github.com/bosley/boq` and use the same builder as `boqc`:
+
+```go
+prog, err := boq.New().File("examples/program.boq").Build()
+if err != nil {
+    return err
+}
+if err := prog.Run(); err != nil {
+    return err
+}
+```
+
+Details live in [docs/boq.md](docs/boq.md).
+
 ## Language
 
 ```boq

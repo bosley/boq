@@ -63,31 +63,33 @@ flowchart LR
 | Run | [`internal/vm`](../internal/vm/vm.go) | bytecode | stack values; `print` writes to stdout |
 | Eval | [`internal/evaluator`](../internal/evaluator/evaluator.go) | AST | [`object.Object`](../internal/object/object.go) |
 
-[`origin.FromFile`](../internal/origin/file_originator.go) and [`origin.FromLine`](../internal/origin/line_originator.go) wrap parse-then-compile. [`cmd/boqc`](../cmd/boqc/main.go) calls `Bytecode()` for files. The [REPL](../internal/repl/repl.go) calls `Ast()`, then compiles with [`compiler.NewWithState`](../internal/compiler/compiler.go) so names persist across lines.
+[`boq`](../program.go) is the public compile-and-run API. File inputs go through [`origin.FromFile`](../internal/origin/file_originator.go). [`cmd/boqc`](../cmd/boqc/main.go) and the benchmark VM engine call `boq`. The [REPL](../internal/repl/repl.go) calls [`origin.FromLine`](../internal/origin/line_originator.go) `Ast()`, then compiles with [`compiler.NewWithState`](../internal/compiler/compiler.go) so names persist across lines.
 
 A file run prints what the program writes with `print`. The REPL also prints the last VM value of each line.
 
 ## Packages and objects
 
-The driver, originators, and REPL sit above the language packages. The compiler and both engines share the [`object`](../internal/object/object.go) runtime.
+The `boq` package, driver, originators, and REPL sit above the language packages. The compiler and both engines share the [`object`](../internal/object/object.go) runtime.
 
 ```mermaid
 flowchart TB
-  boqc["cmd/boqc"] --> origin["internal/origin"]
+  boqc["cmd/boqc"] --> boqpkg["boq"]
   boqc --> repl["internal/repl"]
-  boqc --> vm["internal/vm"]
-  bench["cmd/benchmark"] --> lexer
+  bench["cmd/benchmark"] --> boqpkg
+  bench --> lexer
   bench --> parser
-  bench --> compiler
-  bench --> vm
   bench --> evaluator["internal/evaluator"]
+
+  boqpkg --> origin["internal/origin"]
+  boqpkg --> compiler["internal/compiler"]
+  boqpkg --> vm["internal/vm"]
 
   repl --> origin
   repl --> compiler
   repl --> vm
 
   origin --> parser["parser"]
-  origin --> compiler["internal/compiler"]
+  origin --> compiler
 
   parser --> lexer["lexer"]
   parser --> ast["ast"]
@@ -129,6 +131,7 @@ flowchart TB
 | [Grammar](grammar.md) | Language rules the parser implements | [Operator precedence](grammar.md#operator-precedence), [Productions](grammar.md#productions), [AST node types](grammar.md#ast-node-types) |
 | [Lexing and parsing](lexing+parsing.md) | Lexer, tokens, Pratt parser, and AST types | [Lexer state machine](lexing+parsing.md#lexer-state-machine), [Token table](lexing+parsing.md#token-table), [Parser algorithm](lexing+parsing.md#parser-algorithm) |
 | [Errors](errors.md) | Numbered lex, parse, and compile diagnostics | [Display](errors.md#display), [Catalog](errors.md#catalog), [Cutoff](errors.md#cutoff) |
+| [Boq package](boq.md) | Public builder API for compile, save, load, and run | [Builder](boq.md#builder), [Callers](boq.md#callers), [Planned](boq.md#planned) |
 | [Compiler and bytecode](compiler+bytecode.md) | AST walk, symbol table, opcodes, and `.boqc` files | [Object model](compiler+bytecode.md#object-model), [Opcodes](compiler+bytecode.md#opcodes), [Functions and closures](compiler+bytecode.md#functions-and-closures) |
 | [Virtual machine](virtual-machine.md) | Stack, frames, globals, closures, and the fetch-decode-execute loop | [Fetch, decode, execute](virtual-machine.md#fetch-decode-execute), [Opcode stack effects](virtual-machine.md#opcode-stack-effects), [Calls and closures](virtual-machine.md#calls-and-closures) |
 | [Evaluator](evauator.md) | Tree-walking `Eval`, environments, and builtins | [Eval loop](evauator.md#eval-loop), [Object model](evauator.md#object-model), [Compiler and VM](evauator.md#compiler-and-vm) |
@@ -142,6 +145,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 |------|----------------|
 | [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI: REPL, compile, run `.boq`, load `.boqc` |
 | [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | Fibonacci timing for `-engine vm` or `-engine eval` |
+| [`program.go`](../program.go), [`builder.go`](../builder.go), [`error.go`](../error.go) | Public `boq` package: compile, save, load, and run |
 | [`internal/repl/repl.go`](../internal/repl/repl.go) | Line-by-line compile and VM run |
 | [`internal/origin/`](../internal/origin/origin.go) | `Originator`: file and line sources, parse, compile, errors |
 | [`lexer/lexer.go`](../lexer/lexer.go) | Source to tokens |
@@ -209,14 +213,15 @@ go run ./cmd/benchmark -engine eval
 
 | Entrypoint | Starts |
 |------------|--------|
-| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI and REPL. File runs go through `origin.FromFile` and `vm.New`. Bytecode files use `Bytecode.Load`. |
+| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI and REPL. File and bytecode runs go through `boq`. |
+| [`boq.Builder`](../builder.go) | Public compile, save, load, and run API for `boqc`, the VM benchmark, and Go hosts. |
 | [`internal/repl.Start`](../internal/repl/repl.go) | Interactive loop. Each line uses `origin.FromLine`, then compile and `vm.NewWithGlobalsState`. |
 | [`origin.Originator`](../internal/origin/origin.go) | Shared parse/compile API: `Ast()`, `Bytecode()`, `Errors()`, `Ready()`, `Reset()`. |
 | [`parser.Parse`](../parser/parser.go) | Lex and parse a string to `*ast.RootNode` plus numbered diagnostics. |
 | [`compiler.Compiler.Compile`](../internal/compiler/compiler.go) | Walk an AST and emit bytecode. |
 | [`vm.VM.Run`](../internal/vm/vm.go) | Execute bytecode. |
 | [`evaluator.Eval`](../internal/evaluator/evaluator.go) | Walk an AST in an `object.Environment`. |
-| [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | Parse once, then time the VM or the evaluator. |
+| [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | Time the `boq` VM path or the evaluator. |
 
 ## Suggested reading order
 
@@ -227,6 +232,7 @@ go run ./cmd/benchmark -engine eval
 5. [Compiler and bytecode](compiler+bytecode.md) for opcodes and `.boqc` files, starting at [where compilation sits](compiler+bytecode.md#where-compilation-sits).
 6. [Virtual machine](virtual-machine.md) for how the default engine runs those instructions, starting at [stack machine](virtual-machine.md#stack-machine).
 7. [Evaluator](evauator.md) for the tree-walking engine, starting at [role in the pipeline](evauator.md#role-in-the-pipeline).
-8. [TODO](TODO.md) for the documentation checklist.
+8. [Boq package](boq.md) for the public builder used by `boqc` and Go hosts, starting at [builder](boq.md#builder).
+9. [TODO](TODO.md) for the documentation checklist.
 
-To follow a file run in code: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) → [`parser.Parse`](../parser/parser.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go).
+To follow a file run in code: [`cmd/boqc/main.go`](../cmd/boqc/main.go) → [`boq.Program.Run`](../program.go) → [`internal/origin/file_originator.go`](../internal/origin/file_originator.go) → [`parser.Parse`](../parser/parser.go) → [`compiler.Compile`](../internal/compiler/compiler.go) → [`vm.Run`](../internal/vm/vm.go).

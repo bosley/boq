@@ -39,29 +39,31 @@ flowchart LR
 
 | Entry | How compilation starts | Next step |
 |-------|------------------------|-----------|
-| `boqc file.boq` | [`origin.FromFile`](../internal/origin/file_originator.go) calls `compiler.New()` then `Compile` | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
+| `boqc file.boq` | [`boq.Program`](../program.go) compiles through [`origin.FromFile`](../internal/origin/file_originator.go) | [`vm.New`](../internal/vm/vm.go) runs the bytecode |
 | `boqc -c file.boq` | Same compile path | [`Bytecode.Save`](../internal/compiler/bytecode.go) writes `.boqc` |
-| `boqc file.boqc` | [`Bytecode.Load`](../internal/compiler/bytecode.go) | VM runs the loaded bytecode |
+| `boqc file.boqc` | [`boq.Program`](../program.go) loads with [`Bytecode.Load`](../internal/compiler/bytecode.go) | VM runs the loaded bytecode |
 | REPL line | Parse via [`origin.FromLine`](../internal/origin/line_originator.go), then [`compiler.NewWithState`](../internal/compiler/compiler.go) | VM with persisted globals |
-| Tests / benchmark | `compiler.New()` after `parser.ParseProgram` | VM or instruction assertions |
+| Tests / benchmark | Tests use `compiler.New()` after parse. The VM benchmark uses [`boq.New().Source`](../builder.go) | VM or instruction assertions |
 
 File and line originators always construct a fresh compiler. The REPL keeps one [`SymbolTable`](../internal/compiler/symbol_table.go) across lines so global indices stay stable.
 
 ```mermaid
 sequenceDiagram
   participant CLI as boqc
+  participant Prog as boq.Program
   participant Origin as origin.FromFile
   participant Parser as parser.Parse
   participant Comp as compiler.Compiler
   participant VM as vm.VM
 
-  CLI->>Origin: Bytecode()
+  CLI->>Prog: Run()
+  Prog->>Origin: Bytecode()
   Origin->>Parser: Parse(source)
   Parser-->>Origin: ast.RootNode
   Origin->>Comp: New then Compile(root)
   Comp-->>Origin: Bytecode with Instructions, Constants, NumLocals
-  Origin-->>CLI: bytecode
-  CLI->>VM: New and Run
+  Origin-->>Prog: bytecode
+  Prog->>VM: New and Run
 ```
 
 ## Object model
