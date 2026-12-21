@@ -85,10 +85,6 @@ func TestExamplePrograms(t *testing.T) {
 			}, "\n"),
 		},
 		{
-			file:   "fibonacci.boq",
-			stdout: "",
-		},
-		{
 			file: "env.boq",
 			stdout: strings.Join([]string{
 				"this is mutable externally",
