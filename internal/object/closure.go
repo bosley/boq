@@ -5,9 +5,11 @@ import "fmt"
 // Closure holds a pointer to its compiled function and a slice of its free objects (variables it
 // has access to that are not in either global or local scope)
 type Closure struct {
-	Fn      *CompiledFunction
-	Free    []Object
-	Globals []Object
+	Fn        *CompiledFunction
+	Free      []Object
+	Globals   []Object
+	Constants []Object
+	Externs   []string
 }
 
 // Type returns our Closure's ObjectType (ClosureObj)

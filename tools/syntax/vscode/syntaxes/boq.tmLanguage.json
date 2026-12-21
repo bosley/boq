@@ -74,7 +74,7 @@
         },
         {
           "name": "storage.modifier.boq",
-          "match": "(?<![A-Za-z_?])(?:let|const|export|extern)(?![A-Za-z_?])"
+          "match": "(?<![A-Za-z_?])(?:let|const|export|extern|library|app|version|author)(?![A-Za-z_?])"
         },
         {
           "name": "keyword.other.env.boq",

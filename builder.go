@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/project"
 )
 
 const bytecodeSuffix = ".boqc"
@@ -16,11 +17,11 @@ const (
 	inputFile
 	inputSource
 	inputBytecode
+	inputDir
 )
 
 // Builder configures a compile-and-run session. Host symbol injection
-// attaches here without changing File, Source, or Run. Bytecode linking
-// will attach later.
+// attaches here without changing File, Source, or Run.
 type Builder struct {
 	kind         inputKind
 	inputs       int
@@ -28,7 +29,9 @@ type Builder struct {
 	sourceName   string
 	sourceText   string
 	bytecodeFile string
+	dir          string
 	externs      map[string]any
+	libraries    []string
 }
 
 // New returns an empty builder.
@@ -72,6 +75,23 @@ func (b *Builder) Extern(name string, value any) *Builder {
 	return b
 }
 
+// Library adds a library directory used to resolve import("name").
+// The directory must contain lib.boq. Repeat Library for each dependency.
+func (b *Builder) Library(path string) *Builder {
+	b.libraries = append(b.libraries, path)
+	return b
+}
+
+// Dir selects an app or library directory containing app.boq or lib.boq.
+func (b *Builder) Dir(path string) *Builder {
+	b.inputs++
+	b.kind = inputDir
+	b.dir = path
+	b.file = ""
+	b.bytecodeFile = ""
+	return b
+}
+
 // BytecodeFile selects a compiled .boqc file to load and run.
 func (b *Builder) BytecodeFile(path string) *Builder {
 	b.inputs++
@@ -84,13 +104,18 @@ func (b *Builder) BytecodeFile(path string) *Builder {
 // Build validates the builder and returns a Program.
 func (b *Builder) Build() (*Program, error) {
 	if b.inputs == 0 {
-		return nil, configError("boq requires a source file, source text, or bytecode file")
+		return nil, configError("boq requires a source file, source text, bytecode file, or directory")
 	}
 	if b.inputs > 1 {
-		return nil, configError("boq accepts a single source file, source text, or bytecode file")
+		return nil, configError("boq accepts a single source file, source text, bytecode file, or directory")
 	}
 
 	externs, err := bindExternTable(b.externs)
+	if err != nil {
+		return nil, configError(err.Error())
+	}
+
+	libraries, err := project.LoadLibrarySet(b.libraries)
 	if err != nil {
 		return nil, configError(err.Error())
 	}
@@ -100,20 +125,25 @@ func (b *Builder) Build() (*Program, error) {
 		if b.file == "" {
 			return nil, configError("source file path is empty")
 		}
-		return &Program{kind: inputFile, file: b.file, externs: externs}, nil
+		return &Program{kind: inputFile, file: b.file, externs: externs, libraries: libraries}, nil
 	case inputSource:
 		name := b.sourceName
 		if name == "" {
 			name = "<input>"
 		}
-		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs}, nil
+		return &Program{kind: inputSource, sourceName: name, sourceText: b.sourceText, externs: externs, libraries: libraries}, nil
 	case inputBytecode:
 		if b.bytecodeFile == "" {
 			return nil, configError("bytecode file path is empty")
 		}
-		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs}, nil
+		return &Program{kind: inputBytecode, bytecodeFile: b.bytecodeFile, externs: externs, libraries: libraries}, nil
+	case inputDir:
+		if b.dir == "" {
+			return nil, configError("directory path is empty")
+		}
+		return &Program{kind: inputDir, dir: b.dir, externs: externs, libraries: libraries}, nil
 	default:
-		return nil, configError("boq requires a source file, source text, or bytecode file")
+		return nil, configError("boq requires a source file, source text, bytecode file, or directory")
 	}
 }
 

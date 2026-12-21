@@ -676,6 +676,43 @@ func TestImportStatement(t *testing.T) {
 	}
 }
 
+func TestMetaStatements(t *testing.T) {
+	lib := &LibraryStatement{
+		Token: token.Token{Type: token.Library, Literal: "library"},
+		Name:  "math",
+	}
+	if lib.TokenLiteral() != "library" {
+		t.Errorf("Wrong TokenLiteral for LibraryStatement. Expected: 'library'. Got: %s", lib.TokenLiteral())
+	}
+	if lib.String() != `library "math";` {
+		t.Errorf("Wrong String representation for LibraryStatement. Got: %q", lib.String())
+	}
+
+	app := &AppStatement{
+		Token: token.Token{Type: token.App, Literal: "app"},
+		Name:  "demo",
+	}
+	if app.String() != `app "demo";` {
+		t.Errorf("Wrong String representation for AppStatement. Got: %q", app.String())
+	}
+
+	version := &VersionStatement{
+		Token: token.Token{Type: token.Version, Literal: "version"},
+		Value: "0.1.0",
+	}
+	if version.String() != `version "0.1.0";` {
+		t.Errorf("Wrong String representation for VersionStatement. Got: %q", version.String())
+	}
+
+	author := &AuthorStatement{
+		Token: token.Token{Type: token.Author, Literal: "author"},
+		Value: "Boq",
+	}
+	if author.String() != `author "Boq";` {
+		t.Errorf("Wrong String representation for AuthorStatement. Got: %q", author.String())
+	}
+}
+
 func TestMemberExpression(t *testing.T) {
 	expr := &MemberExpression{
 		Token: token.Token{Type: token.Period, Literal: "."},

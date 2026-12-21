@@ -59,6 +59,10 @@ const (
 	Export   = "EXPORT"
 	Import   = "IMPORT"
 	Extern   = "EXTERN"
+	Library  = "LIBRARY"
+	App      = "APP"
+	Version  = "VERSION"
+	Author   = "AUTHOR"
 )
 
 // Type is a type alias for a string
@@ -89,6 +93,10 @@ var keywords = map[string]Type{
 	"export":   Export,
 	"import":   Import,
 	"extern":   Extern,
+	"library":  Library,
+	"app":      App,
+	"version":  Version,
+	"author":   Author,
 }
 
 // LookupIdentifier checks our keywords map for the scanned keyword. If it finds one, then

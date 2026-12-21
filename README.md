@@ -47,6 +47,11 @@ Flags must come before the file path.
 | `boqc -c file.boq` | Compile source to `file.boqc` |
 | `boqc -c -o out.boqc file.boq` | Compile source to a chosen bytecode path |
 | `boqc file.boqc` | Load and run a bytecode file |
+| `boqc libdir` | Build a library directory (`lib.boq`) and run its tests |
+| `boqc appdir` | Build an app directory (`app.boq`) and run it |
+| `boqc -c libdir` | Build a library and print the `build/` artifact path |
+| `boqc -c appdir` | Build an app and print the `build/` artifact path |
+| `boqc -l libdir appdir` | Give the build a library directory for `import("name")` |
 
 The REPL keeps globals across lines and prints the last value of each line. Running a file prints only what the program writes with `print`.
 
@@ -187,7 +192,13 @@ myObject.setName("josh");
 print(myObject.getName());
 ```
 
-`import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. `import` is a statement, so `let x = import("file.boq")` is a parse error.
+`import("file.boq")` runs a file and lifts that file's exports into the current scope. Imported files are isolated: they see builtins, their own names, and names they import. Paths are string literals and resolve relative to the importing file. `import("math")` loads a library by name. The build must be given that library directory with `-l` or `Library(path)`. `import` is a statement, so `let x = import("file.boq")` is a parse error.
+
+A library directory has `lib.boq` with `library`, `version`, and `author`, then re-exports. An app directory has `app.boq`. Directory builds write `build/` artifacts and reuse them when hashes match. An app build writes each linked library into the app `build/` and recompiles that library only when its sources change.
+
+```sh
+go run ./cmd/boqc -l examples/libs/math examples/app
+```
 
 ```boq
 import("some_file.boq");
@@ -213,7 +224,9 @@ Restart the editor after installing.
 - [examples/env.boq](examples/env.boq) builds an inline `env` and uses exported members
 - [examples/some_file.boq](examples/some_file.boq) exports a namespace for importers
 - [examples/some_other_file.boq](examples/some_other_file.boq) imports that file and calls a lifted export
-- [examples/interop](examples/interop) embeds Boq and injects host functions and values
+- [examples/interop](examples/interop) embeds Boq, injects host functions and values, and imports a Boq library
+- [examples/libs/math](examples/libs/math) is a library with `lib.boq` and tests
+- [examples/app](examples/app) is an app that imports `math`
 - [examples/errors/](examples/errors/) holds small programs that fail with numbered lex, parse, and compile diagnostics
 
 ## License

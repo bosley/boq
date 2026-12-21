@@ -5,9 +5,11 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/object"
+	"github.com/bosley/boq/internal/project"
 	"github.com/bosley/boq/parser"
 )
 
@@ -20,6 +22,13 @@ type Context struct {
 	Exports       map[string]bool
 	ExportConsts  map[string]bool
 	Host          map[string]object.Object
+	EntryKind     string
+	UnitName      string
+	UnitVersion   string
+	UnitAuthor    string
+	LoadingLibs   map[string]bool
+	ImportedNames map[string]bool
+	Libraries     project.LibrarySet
 }
 
 // NewContext creates an evaluator context that resolves imports relative to dir.
@@ -33,6 +42,8 @@ func NewContext(dir string) *Context {
 		ExportAllowed: true,
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
+		LoadingLibs:   make(map[string]bool),
+		ImportedNames: make(map[string]bool),
 	}
 }
 
@@ -45,6 +56,13 @@ func (c *Context) cloneForScope(exportAllowed bool, inEnv bool) *Context {
 		Exports:       c.Exports,
 		ExportConsts:  c.ExportConsts,
 		Host:          c.Host,
+		EntryKind:     c.EntryKind,
+		UnitName:      c.UnitName,
+		UnitVersion:   c.UnitVersion,
+		UnitAuthor:    c.UnitAuthor,
+		LoadingLibs:   c.LoadingLibs,
+		ImportedNames: c.ImportedNames,
+		Libraries:     c.Libraries,
 	}
 }
 
@@ -73,6 +91,27 @@ func EvalWithDir(node ast.Node, env *object.Environment, dir string) object.Obje
 func EvalWithHost(node ast.Node, env *object.Environment, dir string, host map[string]object.Object) object.Object {
 	ctx := NewContext(dir)
 	ctx.Host = host
+	return EvalWithContext(node, env, ctx)
+}
+
+// EvalWithLibraries evaluates node with source imports resolved relative to dir
+// and library imports resolved from libraries.
+func EvalWithLibraries(node ast.Node, env *object.Environment, dir string, libraries project.LibrarySet) object.Object {
+	ctx := NewContext(dir)
+	ctx.Libraries = libraries
+	return EvalWithContext(node, env, ctx)
+}
+
+// EvalWithFile evaluates a source file and applies library/app entry rules from the filename.
+func EvalWithFile(path string, node ast.Node, env *object.Environment, host map[string]object.Object) object.Object {
+	ctx := NewContext(filepath.Dir(path))
+	ctx.Host = host
+	switch filepath.Base(path) {
+	case project.LibFile:
+		ctx.EntryKind = "library"
+	case project.AppFile:
+		ctx.EntryKind = "app"
+	}
 	return EvalWithContext(node, env, ctx)
 }
 
@@ -242,6 +281,18 @@ func evalNode(node ast.Node, env *object.Environment, ctx *Context) object.Objec
 	case *ast.ExternStatement:
 		return evalExternStatement(node, env)
 
+	case *ast.LibraryStatement:
+		return evalLibraryStatement(node, ctx)
+
+	case *ast.AppStatement:
+		return evalAppStatement(node, ctx)
+
+	case *ast.VersionStatement:
+		return evalVersionStatement(node, ctx)
+
+	case *ast.AuthorStatement:
+		return evalAuthorStatement(node, ctx)
+
 	case *ast.MemberExpression:
 		return evalMemberExpression(node, env, ctx)
 
@@ -268,6 +319,10 @@ func evalRootNode(rootNode *ast.RootNode, env *object.Environment, ctx *Context)
 		case *object.Continue:
 			return newError("continue outside of loop")
 		}
+	}
+
+	if errObj := finishEvalEntry(ctx); errObj != nil {
+		return errObj
 	}
 
 	return result
@@ -798,6 +853,8 @@ func evalEnvLiteral(node *ast.EnvLiteral, env *object.Environment, ctx *Context)
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
 		Host:          ctx.Host,
+		LoadingLibs:   ctx.LoadingLibs,
+		Libraries:     ctx.Libraries,
 	}
 
 	result := evalNode(node.Body, inner, envCtx)
@@ -812,7 +869,7 @@ func evalExportStatement(node *ast.ExportStatement, env *object.Environment, ctx
 	if !ctx.ExportAllowed {
 		return newError("Line %d: export is only legal at the top level of a file or env body", node.Token.Line)
 	}
-	if env.Has(node.Name.Value) {
+	if env.Has(node.Name.Value) && (ctx.ImportedNames == nil || !ctx.ImportedNames[node.Name.Value]) {
 		return newError("Line %d: name %s already defined in this scope", node.Token.Line, node.Name.Value)
 	}
 
@@ -833,7 +890,13 @@ func evalExportStatement(node *ast.ExportStatement, env *object.Environment, ctx
 
 func evalImportStatement(node *ast.ImportStatement, env *object.Environment, ctx *Context) object.Object {
 	for _, pathLit := range node.Paths {
-		imported, errObj := loadImportedModule(pathLit.Value, ctx)
+		var imported *object.Env
+		var errObj *object.Error
+		if strings.HasSuffix(pathLit.Value, ".boq") {
+			imported, errObj = loadImportedModule(pathLit.Value, ctx)
+		} else {
+			imported, errObj = loadImportedLibrary(pathLit.Value, ctx)
+		}
 		if errObj != nil {
 			return errObj
 		}
@@ -851,6 +914,10 @@ func evalImportStatement(node *ast.ImportStatement, env *object.Environment, ctx
 			} else {
 				env.Set(name, val)
 			}
+			if ctx.ImportedNames == nil {
+				ctx.ImportedNames = make(map[string]bool)
+			}
+			ctx.ImportedNames[name] = true
 		}
 	}
 	return nil
@@ -890,6 +957,9 @@ func loadImportedModule(path string, ctx *Context) (*object.Env, *object.Error) 
 		Exports:       make(map[string]bool),
 		ExportConsts:  make(map[string]bool),
 		Host:          ctx.Host,
+		LoadingLibs:   ctx.LoadingLibs,
+		ImportedNames: make(map[string]bool),
+		Libraries:     ctx.Libraries,
 	}
 
 	result := evalNode(program, modEnv, modCtx)
@@ -938,6 +1008,98 @@ func evalMemberAssignStatement(node *ast.MemberAssignStatement, env *object.Envi
 		return newError("Line %d: %s", node.Token.Line, err.Error())
 	}
 	return val
+}
+
+func finishEvalEntry(ctx *Context) *object.Error {
+	if ctx.EntryKind != "library" && ctx.EntryKind != "app" {
+		return nil
+	}
+	if ctx.UnitName == "" || ctx.UnitVersion == "" || ctx.UnitAuthor == "" {
+		return newError("%s entry requires name, version, and author", ctx.EntryKind)
+	}
+	if ctx.EntryKind == "library" && len(ctx.Exports) == 0 {
+		return newError("library must export at least one name")
+	}
+	return nil
+}
+
+func evalLibraryStatement(node *ast.LibraryStatement, ctx *Context) object.Object {
+	if ctx.EntryKind != "library" {
+		return newError("Line %d: library is only legal in lib.boq", node.Token.Line)
+	}
+	ctx.UnitName = node.Name
+	return nil
+}
+
+func evalAppStatement(node *ast.AppStatement, ctx *Context) object.Object {
+	if ctx.EntryKind != "app" {
+		return newError("Line %d: app is only legal in app.boq", node.Token.Line)
+	}
+	ctx.UnitName = node.Name
+	return nil
+}
+
+func evalVersionStatement(node *ast.VersionStatement, ctx *Context) object.Object {
+	if ctx.EntryKind != "library" && ctx.EntryKind != "app" {
+		return newError("Line %d: version is only legal in lib.boq or app.boq", node.Token.Line)
+	}
+	ctx.UnitVersion = node.Value
+	return nil
+}
+
+func evalAuthorStatement(node *ast.AuthorStatement, ctx *Context) object.Object {
+	if ctx.EntryKind != "library" && ctx.EntryKind != "app" {
+		return newError("Line %d: author is only legal in lib.boq or app.boq", node.Token.Line)
+	}
+	ctx.UnitAuthor = node.Value
+	return nil
+}
+
+func loadImportedLibrary(name string, ctx *Context) (*object.Env, *object.Error) {
+	if ctx.LoadingLibs == nil {
+		ctx.LoadingLibs = make(map[string]bool)
+	}
+	if ctx.LoadingLibs[name] {
+		return nil, newError("library cycle: %s", name)
+	}
+	dir, err := ctx.Libraries.Dir(name)
+	if err != nil {
+		return nil, newError("%s", err.Error())
+	}
+	path := filepath.Join(dir, project.LibFile)
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, newError("import %s: %s", name, err.Error())
+	}
+	program, errs := parser.ParseFile(path, string(src))
+	if len(errs) > 0 {
+		return nil, newError("import %s: %s", name, errs[0].Error())
+	}
+
+	ctx.LoadingLibs[name] = true
+	defer delete(ctx.LoadingLibs, name)
+
+	modEnv := object.NewEnvironment()
+	modCtx := &Context{
+		SourceDir:     dir,
+		Loading:       ctx.Loading,
+		ExportAllowed: true,
+		Exports:       make(map[string]bool),
+		ExportConsts:  make(map[string]bool),
+		Host:          ctx.Host,
+		EntryKind:     "library",
+		LoadingLibs:   ctx.LoadingLibs,
+		ImportedNames: make(map[string]bool),
+		Libraries:     ctx.Libraries,
+	}
+	result := evalNode(program, modEnv, modCtx)
+	if isError(result) {
+		return nil, result.(*object.Error)
+	}
+	if modCtx.UnitName != "" && modCtx.UnitName != name {
+		return nil, newError("library name mismatch: imported %s, found %s", name, modCtx.UnitName)
+	}
+	return object.NewEnvFromEval(modEnv, modCtx.Exports, modCtx.ExportConsts), nil
 }
 
 func newError(msgWithFormatVerbs string, values ...interface{}) *object.Error {

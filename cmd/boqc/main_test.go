@@ -128,6 +128,43 @@ func TestCLIErrors(t *testing.T) {
 	}
 }
 
+func TestCLILibraryAndAppDirs(t *testing.T) {
+	root := repoRoot(t)
+
+	stdout, stderr, code := runBoqc(t, filepath.Join(root, "examples", "libs", "math"))
+	if code != 0 {
+		t.Fatalf("library exit %d stderr=%q", code, stderr)
+	}
+	if !strings.Contains(stdout, "5") || !strings.Contains(stdout, "12") {
+		t.Fatalf("library stdout = %q", stdout)
+	}
+
+	mathLib := filepath.Join(root, "examples", "libs", "math")
+	stdout, stderr, code = runBoqc(t, "-c", "-l", mathLib, filepath.Join(root, "examples", "app"))
+	if code != 0 {
+		t.Fatalf("app compile exit %d stderr=%q", code, stderr)
+	}
+	if !strings.Contains(stdout, "demo.boqc") {
+		t.Fatalf("app compile stdout = %q", stdout)
+	}
+
+	stdout, stderr, code = runBoqc(t, "-l", mathLib, filepath.Join(root, "examples", "app"))
+	if code != 0 {
+		t.Fatalf("app run exit %d stderr=%q", code, stderr)
+	}
+	if stdout != "5\n12\n" {
+		t.Fatalf("app stdout = %q", stdout)
+	}
+
+	_, stderr, code = runBoqc(t, filepath.Join(root, "examples", "app"))
+	if code == 0 {
+		t.Fatal("expected app run without -l to fail")
+	}
+	if !strings.Contains(stderr, "unknown library math") {
+		t.Fatalf("missing library stderr = %q", stderr)
+	}
+}
+
 func TestCLIRuntimeError(t *testing.T) {
 	root := repoRoot(t)
 	stdout, stderr, code := runBoqc(t, filepath.Join(root, "examples", "bug-1.boq"))

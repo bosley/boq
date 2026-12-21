@@ -183,6 +183,14 @@ func (p *Parser) parseStatement() ast.Statement {
 		return p.parseImportStatement()
 	case token.Extern:
 		return p.parseExternStatement()
+	case token.Library:
+		return p.parseLibraryStatement()
+	case token.App:
+		return p.parseAppStatement()
+	case token.Version:
+		return p.parseVersionStatement()
+	case token.Author:
+		return p.parseAuthorStatement()
 	case token.Identifier:
 		if p.peekTokenTypeIs(token.Equal) {
 			return p.parseAssignStatement()
@@ -643,6 +651,59 @@ func (p *Parser) parseImportStatement() *ast.ImportStatement {
 		p.nextToken()
 	}
 
+	return stmt
+}
+
+func (p *Parser) parseMetaString(kind string) (string, bool) {
+	if !p.peekTokenTypeIs(token.String) {
+		p.errorAt(p.peekToken, diag.E0212, kind+" requires a string", "expected a string")
+		return "", false
+	}
+	p.nextToken()
+	value := p.currentToken.Literal
+	if p.peekTokenTypeIs(token.Semicolon) {
+		p.nextToken()
+	}
+	return value, true
+}
+
+func (p *Parser) parseLibraryStatement() *ast.LibraryStatement {
+	stmt := &ast.LibraryStatement{Token: p.currentToken}
+	name, ok := p.parseMetaString("`library`")
+	if !ok {
+		return nil
+	}
+	stmt.Name = name
+	return stmt
+}
+
+func (p *Parser) parseAppStatement() *ast.AppStatement {
+	stmt := &ast.AppStatement{Token: p.currentToken}
+	name, ok := p.parseMetaString("`app`")
+	if !ok {
+		return nil
+	}
+	stmt.Name = name
+	return stmt
+}
+
+func (p *Parser) parseVersionStatement() *ast.VersionStatement {
+	stmt := &ast.VersionStatement{Token: p.currentToken}
+	value, ok := p.parseMetaString("`version`")
+	if !ok {
+		return nil
+	}
+	stmt.Value = value
+	return stmt
+}
+
+func (p *Parser) parseAuthorStatement() *ast.AuthorStatement {
+	stmt := &ast.AuthorStatement{Token: p.currentToken}
+	value, ok := p.parseMetaString("`author`")
+	if !ok {
+		return nil
+	}
+	stmt.Value = value
 	return stmt
 }
 

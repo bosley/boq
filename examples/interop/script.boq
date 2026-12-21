@@ -5,9 +5,12 @@ extern retries;
 extern names;
 extern lookup;
 
+import("math");
+
 print(greet("josh"));
 print(add(2, 3));
 print(appName);
 print(retries);
 print(names);
 print(lookup({"n": 7}, "n"));
+print(libAdd(2, 3));

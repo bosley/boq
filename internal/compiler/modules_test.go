@@ -100,7 +100,7 @@ func TestCompileImportStatement(t *testing.T) {
 
 	expected := []code.Instructions{
 		code.Make(code.OpImport, 0),
-		code.Make(code.OpGetExport, 1),
+		code.Make(code.OpGetExport, 0),
 		code.Make(code.OpSetGlobal, 0),
 		code.Make(code.OpGetGlobal, 0),
 		code.Make(code.OpPop),

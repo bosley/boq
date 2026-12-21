@@ -22,6 +22,7 @@ func lookup(values map[string]int64, key string) int64 {
 func main() {
 	prog, err := boq.New().
 		File("examples/interop/script.boq").
+		Library("examples/interop/math").
 		Extern("greet", greet).
 		Extern("add", add).
 		Extern("appName", "interop").

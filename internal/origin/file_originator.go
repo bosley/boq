@@ -6,22 +6,30 @@ import (
 	"github.com/bosley/boq/ast"
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/diag"
+	"github.com/bosley/boq/internal/project"
 	"github.com/bosley/boq/parser"
 )
 
 func FromFile(path string) Originator {
+	return FromFileWithLibraries(path, nil)
+}
+
+// FromFileWithLibraries compiles a source file with the given library directories.
+func FromFileWithLibraries(path string, libraries project.LibrarySet) Originator {
 	return &fileOrigin{
-		path:    path,
-		errors:  make([]diag.Diagnostic, 0),
-		sources: make(map[string]string),
+		path:      path,
+		errors:    make([]diag.Diagnostic, 0),
+		sources:   make(map[string]string),
+		libraries: libraries,
 	}
 }
 
 type fileOrigin struct {
-	path    string
-	source  string
-	errors  []diag.Diagnostic
-	sources map[string]string
+	path      string
+	source    string
+	errors    []diag.Diagnostic
+	sources   map[string]string
+	libraries project.LibrarySet
 }
 
 var _ Originator = (*fileOrigin)(nil)
@@ -70,6 +78,7 @@ func (x *fileOrigin) Bytecode() compiler.Bytecode {
 	}
 	c := compiler.NewWithFile(x.path)
 	c.SetSource(x.path, x.source)
+	c.SetLibraries(x.libraries)
 	e := c.Compile(a)
 	for path, src := range c.Sources() {
 		x.sources[path] = src

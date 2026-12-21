@@ -46,7 +46,8 @@ The VM receives a [`compiler.Bytecode`](../internal/compiler/bytecode.go) value:
 | `Instructions` | Byte stream for the main program |
 | `Constants` | Integers, floats, strings, and `CompiledFunction` objects |
 | `NumLocals` | Stack slots reserved for main-frame locals, such as `let` bindings inside a top-level `if` or `for` |
-| `Pages` | Compiled imported files, each with instructions, locals, and exports |
+| `Pages` | Compiled imported files or linked libraries, each with instructions, locals, exports, and an optional private constant pool |
+| `Exports` | Root names published by a library or app unit |
 
 ## How to run a program
 
@@ -71,7 +72,7 @@ if err := prog.Run(); err != nil {
 
 The REPL in [`internal/repl/repl.go`](../internal/repl/repl.go) keeps one globals slice of length `GlobalsSize` across lines and constructs the machine with `NewWithGlobalsState`. Tests in [`internal/vm/vm_test.go`](../internal/vm/vm_test.go) compile snippets, call `Run`, and inspect `LastPoppedStackElement`. [`internal/langtest`](../internal/langtest/corpus_test.go) runs complete programs, the example files, and a `.boqc` round trip. [`internal/repl/repl_test.go`](../internal/repl/repl_test.go) feeds a scripted session that persists a `let` across lines and recovers from a parse error.
 
-Imported pages run with their own globals slice. Closures created while a page runs keep that slice, so exported functions still see the page's private globals after the importer resumes.
+Imported pages run with their own globals slice. Closures created while a page runs keep that slice and that page's constant pool, so exported functions still see the page's private globals and constants after the importer resumes. A linked library page also switches the VM onto that library's nested pages while the library initializes.
 
 ## Runtime objects
 
@@ -112,7 +113,7 @@ flowchart TB
 
 | Field | Meaning |
 |-------|---------|
-| `constants` | Constant pool copied from bytecode |
+| `constants` | Main constant pool copied from bytecode. The current closure may carry a page or library pool instead |
 | `stack` | Fixed array of `StackSize` (2048) object slots |
 | `sp` | Index of the next free stack slot. Top of stack is `stack[sp-1]` |
 | `globals` | Array of `GlobalsSize` (65536) slots, indexed by `OpGetGlobal` / `OpSetGlobal` |
@@ -249,7 +250,7 @@ Encoding widths and the full instruction catalog are in [compiler+bytecode.md](c
 | `OpMakeEnv` | `uint16` n | pop n name/cell/const triples, push `Env` | |
 | `OpMember` | | pop name, pop env, push member | error if the name is private |
 | `OpSetMember` | | pop value, name, env, push value | error on private or const members |
-| `OpImport` | `uint16` page | | run the page with a fresh globals slice |
+| `OpImport` | `uint16` page | | run the page with a fresh globals slice and that page's constant pool |
 | `OpGetExport` | `uint16` name | push exported value | uses the last import |
 | `OpGetExtern` | `uint16` index | push host value | `unresolved extern <name>` if the host did not provide it |
 

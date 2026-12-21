@@ -29,6 +29,10 @@ const (
 	E0004 Code = "E0004" // cannot compile a bytecode file
 	E0005 Code = "E0005" // failed to read source file
 	E0006 Code = "E0006" // failed to write bytecode
+	E0007 Code = "E0007" // directory has no app.boq or lib.boq
+	E0008 Code = "E0008" // directory has both app.boq and lib.boq
+	E0009 Code = "E0009" // library test failed
+	E0010 Code = "E0010" // library import could not be resolved
 )
 
 // Lex codes.
@@ -51,6 +55,7 @@ const (
 	E0209 Code = "E0209" // unexpected token
 	E0210 Code = "E0210" // import used as expression
 	E0211 Code = "E0211" // postfix requires identifier
+	E0212 Code = "E0212" // malformed library/app/version/author directive
 )
 
 // Compile codes.
@@ -70,6 +75,13 @@ const (
 	E0313 Code = "E0313" // circular import
 	E0314 Code = "E0314" // cannot read imported file
 	E0315 Code = "E0315" // imported file failed to compile
+	E0316 Code = "E0316" // directive outside an entry file
+	E0317 Code = "E0317" // missing required metadata
+	E0318 Code = "E0318" // library has no exports
+	E0319 Code = "E0319" // unknown library import
+	E0320 Code = "E0320" // library name mismatch
+	E0321 Code = "E0321" // library cycle
+	E0322 Code = "E0322" // library failed to compile
 )
 
 // Span is a 1-based source range. Length is measured in runes.

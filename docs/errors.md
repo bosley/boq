@@ -35,10 +35,10 @@ The REPL uses the same renderer. REPL lines are tagged `<repl>`.
 
 | Stage | Numbered source diagnostics |
 |-------|-----------------------------|
-| Driver / source load | Yes, `E0001`–`E0006` |
+| Driver / source load | Yes, `E0001`–`E0010` |
 | Lex | Yes, `E0101`–`E0103` |
-| Parse | Yes, `E0201`–`E0211` |
-| Compile to bytecode | Yes, `E0301`–`E0315` |
+| Parse | Yes, `E0201`–`E0212` |
+| Compile to bytecode | Yes, `E0301`–`E0322` |
 | `.boqc` load | No |
 | VM runtime | No |
 
@@ -56,6 +56,10 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0004` | Cannot compile a bytecode file |
 | `E0005` | Failed to read source file |
 | `E0006` | Failed to write bytecode |
+| `E0007` | Directory has no `app.boq` or `lib.boq` |
+| `E0008` | Directory has both `app.boq` and `lib.boq` |
+| `E0009` | Library test failed |
+| `E0010` | Directory build or library import failed |
 
 ### Lex
 
@@ -80,6 +84,7 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0209` | Unexpected token |
 | `E0210` | `import` used as an expression |
 | `E0211` | Postfix `++` / `--` requires an identifier |
+| `E0212` | Malformed `library` / `app` / `version` / `author` directive |
 
 ### Compile
 
@@ -100,6 +105,13 @@ The parser collects every lex and parse diagnostic. The compiler stops at the fi
 | `E0313` | Circular import |
 | `E0314` | Cannot read imported file |
 | `E0315` | Imported file failed to compile |
+| `E0316` | Directive outside an entry file |
+| `E0317` | Missing required library or app metadata |
+| `E0318` | Library has no exports |
+| `E0319` | Unknown library import; the build was not given that library |
+| `E0320` | Library name mismatch |
+| `E0321` | Library cycle |
+| `E0322` | Library failed to compile |
 
 ## Pipeline
 

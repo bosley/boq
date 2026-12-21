@@ -17,7 +17,7 @@ This tree started from the MIT-licensed [monkey implementation by Bradford Hamil
 
 ## What Boq is
 
-Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`. Host programs inject names that scripts declare with `extern`.
+Boq programs bind names with `let` and `const`, define functions with `func`, and run statements and expressions. Values include integers, floats, booleans, strings, arrays, hashes, `env` namespaces, and `null`. Control flow uses `if`/`else`, `for`, `break`, `continue`, and `return`. Builtins are `print`, `len`, `first`, `last`, `rest`, `push`, `pop`, `split`, and `join`. Named scopes use `env`, `export`, and `import`. `import("file.boq")` loads a source file. `import("math")` loads a library named by a `-l` or `Library(path)` directory. Host programs inject names that scripts declare with `extern`. Library and app directories use `lib.boq` and `app.boq`.
 
 The default engine is the bytecode VM. The CLI compiles `.boq` source, can write `.boqc` bytecode files, and can load those files back into the VM. The REPL compiles each line and runs it on the VM, keeping globals and the compiler symbol table across lines.
 
@@ -143,7 +143,7 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 
 | Path | What it holds |
 |------|----------------|
-| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI: REPL, compile, run `.boq`, load `.boqc` |
+| [`cmd/boqc/main.go`](../cmd/boqc/main.go) | CLI: REPL, compile, run `.boq`, load `.boqc`, build library and app directories |
 | [`cmd/benchmark/main.go`](../cmd/benchmark/main.go) | Fibonacci timing for `-engine vm` or `-engine eval` |
 | [`program.go`](../program.go), [`builder.go`](../builder.go), [`value.go`](../value.go), [`error.go`](../error.go) | Public `boq` package: compile, save, load, run, and host values |
 | [`internal/repl/repl.go`](../internal/repl/repl.go) | Line-by-line compile and VM run |
@@ -152,13 +152,15 @@ The [root README](../README.md) covers the language, examples, and CLI. The repo
 | [`token/token.go`](../token/token.go) | Token types and keywords |
 | [`parser/parser.go`](../parser/parser.go) | Tokens to AST; [`parser.Parse`](../parser/parser.go) is the helper |
 | [`ast/`](../ast/ast.go) | AST node types |
-| [`internal/compiler/`](../internal/compiler/compiler.go) | AST to bytecode, symbol table, Save/Load |
+| [`internal/compiler/`](../internal/compiler/compiler.go) | AST to bytecode, symbol table, Save/Load, library units |
+| [`internal/build/`](../internal/build/build.go) | Directory builds, hash manifests, and library tests |
+| [`internal/project/`](../internal/project/project.go) | `lib.boq` / `app.boq` discovery and the library directories given to a build |
 | [`internal/code/code.go`](../internal/code/code.go) | Opcode definitions and encoding |
 | [`internal/vm/`](../internal/vm/vm.go) | Bytecode VM and call frames |
 | [`internal/evaluator/`](../internal/evaluator/evaluator.go) | Tree-walking evaluator |
 | [`internal/object/`](../internal/object/object.go) | Runtime values, environments, builtins |
 | [`internal/diag/`](../internal/diag/diag.go) | Numbered diagnostics and rustc-style rendering |
-| [`examples/`](../examples/program.boq) | Sample `.boq` programs and the [`examples/interop`](../examples/interop) library demo |
+| [`examples/`](../examples/program.boq) | Sample `.boq` programs, [`examples/libs/math`](../examples/libs/math), [`examples/app`](../examples/app), and [`examples/interop`](../examples/interop) |
 | [`internal/langtest/`](../internal/langtest/corpus_test.go) | Shared language corpus, example golden runs, bytecode round trip |
 | [`tools/syntax/`](../tools/syntax/install.sh) | VS Code and Cursor syntax highlighting |
 | [`Makefile`](../Makefile) | `run`, `build-mac`, `build-linux`, `test`, `cover` |
@@ -201,6 +203,11 @@ Flags come before the file path.
 | `boqc -c file.boq` | Compile source to `file.boqc` |
 | `boqc -c -o out.boqc file.boq` | Compile source to a chosen bytecode path |
 | `boqc file.boqc` | Load and run a bytecode file |
+| `boqc libdir` | Build a `lib.boq` directory and run `tests/*.boq` |
+| `boqc appdir` | Build an `app.boq` directory and run the app |
+| `boqc -c libdir` | Build a library and print the artifact path |
+| `boqc -c appdir` | Build an app and print the artifact path |
+| `boqc -l libdir appdir` | Give the build a library directory for `import("name")` |
 
 Time both engines:
 

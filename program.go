@@ -7,11 +7,14 @@ package boq
 
 import (
 	"os"
+	"strings"
 
+	"github.com/bosley/boq/internal/build"
 	"github.com/bosley/boq/internal/compiler"
 	"github.com/bosley/boq/internal/diag"
 	"github.com/bosley/boq/internal/object"
 	"github.com/bosley/boq/internal/origin"
+	"github.com/bosley/boq/internal/project"
 	"github.com/bosley/boq/internal/vm"
 	"github.com/bosley/boq/parser"
 )
@@ -23,13 +26,17 @@ type Program struct {
 	sourceName   string
 	sourceText   string
 	bytecodeFile string
+	dir          string
+	artifact     string
+	unitKind     string
 
-	bytecode compiler.Bytecode
-	compiled bool
-	machine  *vm.VM
-	ran      bool
-	result   string
-	externs  map[string]object.Object
+	bytecode  compiler.Bytecode
+	compiled  bool
+	machine   *vm.VM
+	ran       bool
+	result    string
+	externs   map[string]object.Object
+	libraries project.LibrarySet
 }
 
 // Compile parses and compiles source into bytecode. Bytecode inputs cannot be
@@ -50,6 +57,8 @@ func (p *Program) Compile() error {
 		return p.compileFile()
 	case inputSource:
 		return p.compileSource()
+	case inputDir:
+		return p.compileDir()
 	default:
 		return configError("program has no source to compile")
 	}
@@ -73,6 +82,17 @@ func (p *Program) Save(path string) error {
 func (p *Program) Run() error {
 	if err := p.ensureBytecode(); err != nil {
 		return err
+	}
+
+	if p.kind == inputDir && p.unitKind == compiler.KindLibrary {
+		if err := build.RunLibraryTests(p.dir, p.bytecode.Name, &p.bytecode, p.libraries); err != nil {
+			return compileError(err.Error(), []diag.Diagnostic{
+				diag.Driver(diag.E0009, err.Error()),
+			}, nil, false)
+		}
+		p.ran = true
+		p.result = "null"
+		return nil
 	}
 
 	machine := vm.NewWithExterns(&p.bytecode, p.externs)
@@ -107,7 +127,7 @@ func (p *Program) ensureBytecode() error {
 }
 
 func (p *Program) compileFile() error {
-	originator := origin.FromFile(p.file)
+	originator := origin.FromFileWithLibraries(p.file, p.libraries)
 	originator.Reset()
 
 	if !originator.Ready() {
@@ -129,6 +149,34 @@ func (p *Program) compileFile() error {
 	return nil
 }
 
+func (p *Program) compileDir() error {
+	kind, err := project.EntryKind(p.dir)
+	if err != nil {
+		code := diag.E0007
+		if strings.Contains(err.Error(), "both") {
+			code = diag.E0008
+		}
+		return compileError(err.Error(), []diag.Diagnostic{diag.Driver(code, err.Error())}, nil, false)
+	}
+	result, err := build.BuildDir(p.dir, p.libraries)
+	if err != nil {
+		return compileError(err.Error(), []diag.Diagnostic{diag.Driver(diag.E0010, err.Error())}, nil, false)
+	}
+	p.bytecode = result.Bytecode
+	p.compiled = true
+	p.artifact = result.Artifact
+	p.unitKind = result.Kind
+	if kind == "library" {
+		p.unitKind = compiler.KindLibrary
+	}
+	return nil
+}
+
+// Artifact returns the directory build output path, if any.
+func (p *Program) Artifact() string {
+	return p.artifact
+}
+
 func (p *Program) compileSource() error {
 	sources := map[string]string{p.sourceName: p.sourceText}
 
@@ -139,6 +187,7 @@ func (p *Program) compileSource() error {
 
 	c := compiler.New()
 	c.SetSource(p.sourceName, p.sourceText)
+	c.SetLibraries(p.libraries)
 	if err := c.Compile(program); err != nil {
 		for path, src := range c.Sources() {
 			sources[path] = src
